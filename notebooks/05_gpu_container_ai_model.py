@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: Python 3 (ipykernel)
+#     display_name: Python 3.11 (mcnb)
 #     language: python
-#     name: python3
+#     name: mcnb
 # ---
 
 # %% [markdown]
@@ -85,78 +85,57 @@
 # ```
 #
 # Run once from the repo root, from a terminal (not from inside a notebook cell),
-# then restart the kernel. Both are optional: steps that need a missing package are
+# then restart the kernel. On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)". Both are optional: steps that need a missing package are
 # skipped with this hint.
 
 # %% [markdown]
 # ## Setup
-
-# %% [markdown]
-# ### Locate `mcnb`
 #
-# Adds the repo's `src/` to the path if `mcnb` isn't already installed —
-# no install, no restart.
+# Run this cell once. It finds the helper code of this repository, checks that the needed packages are installed, and reads the settings for the local model from the `env` file (all of them optional). If something is missing, it tells you what to do.
+#
+# PyTorch and `openai` are optional: the steps that need them are skipped with an install hint.
 
 # %%
 import importlib.util as _importlib_util
+import sys as _sys
 from pathlib import Path as _Path
 
-def _find_repo_root():
-    """Walk up from CWD searching for pyproject.toml or .git marker."""
-    start = _Path().resolve()
-    for candidate in [start] + list(start.parents):
-        if (candidate / "pyproject.toml").exists() or (candidate / ".git").exists():
-            return candidate
-    return None
-
 if _importlib_util.find_spec("mcnb") is None:
-    # Not installed — try adding the repo's src/ to sys.path (no install, no restart).
-    import sys as _sys
-    _repo_root = _find_repo_root()
+    # Not installed: add the repo's src/ to sys.path (no install, no restart).
+    _start = _Path().resolve()
+    _repo_root = next(
+        (p for p in [_start, *_start.parents] if (p / "pyproject.toml").exists() or (p / ".git").exists()),
+        None,
+    )
     for _p in ([_repo_root / "src"] if _repo_root else []) + [_Path("src"), _Path("../src")]:
         if (_p / "mcnb").exists():
             _sys.path.insert(0, str(_p.resolve()))
             break
     if _importlib_util.find_spec("mcnb") is None:
         raise ImportError(
-            "Cannot find mcnb. Either:\n"
-            "  1. Run this notebook from within the cloned repository\n"
-            "  2. Or install it explicitly: pip install -e /path/to/this/repo"
+            "Cannot find mcnb, the helper package of this repository.\n"
+            "This notebook does not work as a single downloaded file: it needs the whole repository.\n"
+            "Download the repository and open the notebook from its notebooks/ folder:\n"
+            "  git clone https://github.com/OmarIbrahim22/metacentrum-notebooks.git\n"
+            "  (or on GitHub: Code -> Download ZIP)\n"
+            "Setup instructions: https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use"
         )
     print("✓ mcnb found via sys.path (no install needed)")
 else:
     print("✓ mcnb installed")
 
-
-# %% [markdown]
-# ### Dependency Check
-#
-# This only *checks* that dependencies are importable — it never installs
-# anything on its own. If something is missing, it tells you the exact
-# command to run yourself in a terminal. PyTorch and `openai` are optional
-# here: the steps that need them are skipped with an install hint.
-
-# %%
 from mcnb.util import require_deps
 
 require_deps({"python-dotenv": "dotenv"})
 print("✓ Dependencies available")
 
-try:
-    from IPython import get_ipython as _get_ipython
-    _ip = _get_ipython()
-    if _ip is not None:
-        _ip.run_line_magic("load_ext", "autoreload")
-        _ip.run_line_magic("autoreload", "2")
-        print("✓ autoreload enabled")
-except Exception:
-    pass
+from IPython import get_ipython as _get_ipython
 
-from mcnb.env import optional
-from mcnb.util import print_section, check_gpu_available, run, fmt_error
-print("✓ mcnb imported")
+_ip = _get_ipython()
+if _ip is not None:
+    _ip.run_line_magic("load_ext", "autoreload")
+    _ip.run_line_magic("autoreload", "2")
 
-import importlib.util
 import os
 import shutil
 import socket
@@ -165,16 +144,15 @@ import tempfile
 import time
 import urllib.request
 
-HAS_TORCH = importlib.util.find_spec("torch") is not None
-HAS_OPENAI = importlib.util.find_spec("openai") is not None
-print(f"PyTorch installed: {'yes' if HAS_TORCH else 'no (step 2 will be skipped)'}")
+from mcnb.env import optional
+from mcnb.util import print_section, check_gpu_available, run, fmt_error
+print("✓ mcnb imported")
+
+# Optional packages: the steps that need them are skipped with an install hint
+HAS_TORCH = _importlib_util.find_spec("torch") is not None
+HAS_OPENAI = _importlib_util.find_spec("openai") is not None
+print(f"PyTorch installed: {'yes' if HAS_TORCH else 'no (optional install before step 2)'}")
 print(f"openai installed:  {'yes' if HAS_OPENAI else 'no (step 5 will be skipped)'}")
-
-# %% [markdown]
-# ### Load Configuration
-
-# %%
-print_section("Loading Configuration")
 
 # Which model to run locally. Small models load in seconds and fit on any
 # MetaCentrum GPU; see https://ollama.com/library for others.
@@ -231,6 +209,43 @@ else:
     print("\nNo /dev/nvidia* devices found")
 
 # %% [markdown]
+# ### Optional: Install PyTorch
+#
+# Step 2 needs PyTorch, which the container image does not include, because with its CUDA libraries it adds several GB. To try step 2, set `INSTALL_TORCH = True` and run this cell; the download takes a few minutes and needs no kernel restart. On OnDemand and in PBS jobs, PyTorch goes to the job's scratch directory, which is fast but deleted when the job ends, so every new session downloads it again; elsewhere it goes to `~/.cache/mcnb-torch`, where later sessions find it. If PyTorch is already installed, the cell only says so.
+
+# %%
+INSTALL_TORCH = False
+TORCH_INDEX_URL = None  # for an older GPU or driver: "https://download.pytorch.org/whl/cu126"
+
+TORCH_DIR = (
+    _Path(os.environ["SCRATCHDIR"]) / "torch" if os.environ.get("SCRATCHDIR")
+    else _Path.home() / ".cache" / "mcnb-torch"
+)
+
+if not HAS_TORCH and (TORCH_DIR / "torch").is_dir():
+    _sys.path.append(str(TORCH_DIR))  # downloaded earlier
+    HAS_TORCH = True
+
+if HAS_TORCH:
+    print("✓ PyTorch is available")
+elif not INSTALL_TORCH:
+    print("Skipped: set INSTALL_TORCH = True to download PyTorch (several GB)")
+else:
+    print(f"Downloading PyTorch into {TORCH_DIR} (a few minutes) ...")
+    _cmd = [_sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir",
+            "--target", str(TORCH_DIR), "torch"]
+    if TORCH_INDEX_URL:
+        _cmd += ["--index-url", TORCH_INDEX_URL]
+    _result = subprocess.run(_cmd, capture_output=True, text=True)
+    if _result.returncode == 0:
+        _sys.path.append(str(TORCH_DIR))
+        HAS_TORCH = True
+        print("✓ PyTorch installed")
+    else:
+        print("✗ The download failed:")
+        print(_result.stderr.strip()[-1500:])
+
+# %% [markdown]
 # ### 2. Use the GPU from Python (PyTorch)
 #
 # The same matrix multiplication runs on the CPU and on the GPU. The first GPU
@@ -243,9 +258,7 @@ TORCH_CUDA = False
 
 if not HAS_TORCH:
     print("⚠️  Skipping - PyTorch is not installed")
-    print("\nInstall it from a terminal (a few GB, includes the CUDA libraries):")
-    print("  pip install torch")
-    print("then restart the kernel.")
+    print("  Set INSTALL_TORCH = True in the cell above, run it, then run this cell again.")
 else:
     try:
         import torch
@@ -329,11 +342,15 @@ elif OLLAMA_BIN is None:
     print("  curl -fL -o ~/ollama.tar.zst https://ollama.com/download/ollama-linux-amd64.tar.zst")
     print("  python3 -m pyzstd -d ~/ollama.tar.zst --tar-output-dir ~/ollama")
     print("  rm ~/ollama.tar.zst")
-    print("then re-run the Load Configuration cell and this one.")
+    print("then re-run the Setup cell and this one.")
 else:
     try:
         OLLAMA_HOST = f"127.0.0.1:{free_port()}"
         OLLAMA_ENV = dict(os.environ, OLLAMA_HOST=OLLAMA_HOST)
+        if "OLLAMA_MODELS" not in os.environ and os.environ.get("SCRATCHDIR"):
+            # MetaCentrum: keep the models out of the home quota
+            OLLAMA_ENV["OLLAMA_MODELS"] = os.path.join(os.environ["SCRATCHDIR"], "ollama_models")
+        print(f"Models folder: {OLLAMA_ENV.get('OLLAMA_MODELS', '~/.ollama/models')}")
         OLLAMA_LOG = os.path.join(tempfile.gettempdir(), f"mcnb_ollama_{os.getpid()}.log")
 
         print(f"Running: {OLLAMA_BIN} serve  (OLLAMA_HOST={OLLAMA_HOST})")
@@ -373,8 +390,12 @@ else:
 # %% [markdown]
 # ### 4. Download a Small Model
 #
-# The first run downloads the model (about 1 GB for the default) to
-# `~/.ollama/models`; later runs reuse it.
+# The first run downloads the model (about 1 GB for the default). On MetaCentrum
+# it goes to `$SCRATCHDIR/ollama_models`, so it does not use up your home quota;
+# scratch is deleted when the session ends, so each new session downloads it
+# again (request at least 2 GB of scratch). Elsewhere it goes to
+# `~/.ollama/models` and later runs reuse it. Set `OLLAMA_MODELS` to choose
+# another folder.
 
 # %%
 print_section("Downloading the Model")
@@ -613,8 +634,9 @@ print("=" * 60)
 # %% [markdown]
 # ## Cleanup
 #
-# Stops the Ollama server this notebook started and removes its log. The
-# downloaded model stays in `~/.ollama/models` for the next run; delete it with
+# Stops the Ollama server this notebook started and removes its log. On
+# MetaCentrum the downloaded model is in scratch and disappears with the session.
+# Elsewhere it stays in `~/.ollama/models` for the next run; delete it with
 # `~/ollama/bin/ollama rm <model>` (while a server runs) or remove that folder.
 
 # %%
@@ -656,7 +678,7 @@ print("\nNote: the model and any container images stay cached for later runs.")
 #
 # **PyTorch: `CUDA available: False` although a GPU is present**
 # - A CPU-only build is installed; `pip install torch` from PyPI includes CUDA on Linux
-# - The kernel runs Python 3.9 on OnDemand, so pip picks the last PyTorch release for 3.9; that still works
+# - `pip install torch` installs a build for CUDA 13, which needs a recent NVIDIA driver and does not support older GPUs (Volta V100 and older). Check the driver with `nvidia-smi`; for an older driver or GPU install a CUDA 12 build instead: `pip install torch --index-url https://download.pytorch.org/whl/cu126`
 
 # %% [markdown]
 # ### Local LLM Issues

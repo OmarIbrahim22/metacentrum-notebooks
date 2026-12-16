@@ -56,7 +56,7 @@ def test_need_returns_value(monkeypatch):
 def test_need_raises_with_name_when_missing(monkeypatch):
     monkeypatch.setattr(env, "_env_files", lambda root: [])
     monkeypatch.setenv("MCNB_T_MISSING", "")  # empty counts as missing
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(env.MissingEnvError) as exc_info:
         env.need("MCNB_T_MISSING")
     assert "MCNB_T_MISSING" in str(exc_info.value)
 

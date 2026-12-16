@@ -25,6 +25,7 @@ PY_KERNEL_NOTEBOOKS = [
     "03_openstack_api",
     "04_open_webui_chat_api",
     "05_gpu_container_ai_model",
+    "08_jupyter_ai_assistant",
 ]
 
 # Notebooks that need no external credentials — safe to execute fully.

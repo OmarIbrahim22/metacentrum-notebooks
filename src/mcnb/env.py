@@ -93,8 +93,19 @@ def reload() -> None:
             print(f"⚠  Could not load {_f}: {_e}")
 
 
+class MissingEnvError(Exception):
+    """A required variable is not in any env file.
+
+    Jupyter shows only the message (no traceback), but the cell still stops,
+    so the following cells do not run without credentials.
+    """
+
+    def _render_traceback_(self):
+        return str(self).splitlines()
+
+
 def need(name: str) -> str:
-    """Return a required env var or raise RuntimeError with a clear message.
+    """Return a required env var or raise MissingEnvError with a clear message.
 
     If the variable is not found, env files are reloaded once (picks up edits
     made after kernel start) before giving up.
@@ -104,10 +115,15 @@ def need(name: str) -> str:
         reload()
         v = os.getenv(name)
     if not v:
-        raise RuntimeError(
-            f"Missing env var '{name}'. "
-            f"Add it to ~/.config/mcnb/env, repo env/.env, or run setup_env()."
-        )
+        read = _env_files(_ROOT)
+        if read:
+            where = ("  The notebook read: " + ", ".join(str(f) for f in read)
+                     + f"\n  {name} is missing there or empty.")
+            fix = f"  Fix: add the line {name}=<your value> to {read[-1]}."
+        else:
+            where = f"  The notebook looked for the env file here: {_ROOT / 'env'} (not found)"
+            fix = f"  Fix: in {_ROOT}, copy env.example to env (cp env.example env) and fill in {name}."
+        raise MissingEnvError(f"✗ {name} is not set.\n{where}\n{fix}\n  Then run this cell again.")
     return v
 
 

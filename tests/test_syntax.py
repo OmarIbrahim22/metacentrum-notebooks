@@ -8,9 +8,22 @@ from conftest import NOTEBOOKS_DIR, PY_KERNEL_NOTEBOOKS
 
 @pytest.mark.parametrize("name", PY_KERNEL_NOTEBOOKS)
 def test_py_source_is_valid_python(name):
-    """The jupytext .py pairing must always be syntactically valid Python."""
-    source = (NOTEBOOKS_DIR / f"{name}.py").read_text()
-    ast.parse(source, filename=f"{name}.py")
+    """
+    Every code cell must be valid Python once IPython syntax is translated.
+
+    The cells are read through jupytext and passed through IPython's own input
+    transformer first, because a cell magic such as `%%ai` holds a prompt in
+    plain text: the .py file itself is then not plain Python, but the cell is
+    valid IPython (`get_ipython().run_cell_magic(...)`).
+    """
+    import jupytext
+    from IPython.core.inputtransformer2 import TransformerManager
+
+    transformer = TransformerManager()
+    nb = jupytext.read(NOTEBOOKS_DIR / f"{name}.py")
+    for i, cell in enumerate(nb.cells):
+        if cell.cell_type == "code":
+            ast.parse(transformer.transform_cell(cell.source), filename=f"{name}.py, cell {i}")
 
 
 @pytest.mark.parametrize("name", PY_KERNEL_NOTEBOOKS)

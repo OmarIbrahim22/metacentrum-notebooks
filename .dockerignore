@@ -1,0 +1,17 @@
+# Never put credentials, environments or local files into the image
+.env
+.env.*
+env
+env_*
+**/.env
+.venv*
+venv
+.git
+.github
+.claude
+.pytest_cache
+**/__pycache__
+**/.ipynb_checkpoints
+**/*.egg-info
+build
+*.sif

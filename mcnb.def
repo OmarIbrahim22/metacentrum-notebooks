@@ -1,0 +1,88 @@
+# One fixed environment for the notebooks: MetaCentrum OnDemand (custom Singularity
+# image), PBS jobs and local Apptainer. Apptainer version of the Dockerfile in this
+# repository: same steps, same pinned versions. Keep the two in step.
+#
+# The image holds the libraries, not the mcnb package itself: each notebook loads
+# mcnb from the src/ folder of the repository it sits in, together with that
+# repository's env file. Clone the repository you want to use.
+#
+# Build from the repository root. Apptainer ignores .dockerignore, so %files lists
+# exactly what goes into the image.
+#   On this laptop:              apptainer build --fakeroot mcnb.sif mcnb.def
+#   On builder.metacentrum.cz:   singularity build -f mcnb.sif mcnb.def
+#                                (in /scratch: fakeroot does not work on /storage)
+
+# Python 3.13, JupyterLab, R with IRkernel and tidyverse (Jupyter Docker Stacks)
+Bootstrap: docker
+From: quay.io/jupyter/r-notebook:2026-11-30
+
+%arguments
+    OLLAMA_VERSION=0.40.20
+    MATLAB_DEPS_COMMIT=dcffd650353bdc68e602bc676640644dc1d0eea1
+
+%files
+    pyproject.toml /opt/mcnb/pyproject.toml
+    requirements-lock.txt /opt/mcnb/requirements-lock.txt
+    src /opt/mcnb/src
+    notebooks /opt/mcnb/notebooks
+    env.example /opt/mcnb/env.example
+    README.md /opt/mcnb/README.md
+    LICENSE /opt/mcnb/LICENSE
+
+%post
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    export CONDA_DIR=/opt/conda
+    export PATH="${CONDA_DIR}/bin:${PATH}"
+
+    # Local leftovers that %files may have copied (Apptainer has no .dockerignore)
+    find /opt/mcnb \( -name '__pycache__' -o -name '.ipynb_checkpoints' -o -name '*.egg-info' \
+        -o -name '.env' -o -name '.env.*' \) -prune -exec rm -rf {} +
+
+    # Ollama for notebook 05 (program only; models download when you use them)
+    apt-get update
+    apt-get install -y --no-install-recommends curl zstd
+    curl -fsSL "https://github.com/ollama/ollama/releases/download/v{{ OLLAMA_VERSION }}/ollama-linux-amd64.tar.zst" \
+        | tar --zstd -x -C /usr/local
+
+    # System libraries that MATLAB needs (notebook 07), from MathWorks' list for this
+    # Ubuntu version, pinned to one commit; MathWorks publishes an Ubuntu 26.04 list only
+    # for R2026b, so that one is used. Xvfb is a virtual screen for MATLAB's figures.
+    # GTK 2 (libgtk2.0-0t64) is not on that list, but MetaCentrum's MATLAB (R2025b) needs
+    # it: without it, MATLABWindow cannot start, MATLAB never finishes starting the
+    # connector that the kernel talks to, and the kernel gives up after 10 minutes.
+    curl -fsSL "https://raw.githubusercontent.com/mathworks-ref-arch/container-images/{{ MATLAB_DEPS_COMMIT }}/matlab-deps/r2026b/ubuntu26.04/base-dependencies-amd64.txt" \
+        | grep -v '^\s*#' > /tmp/matlab-deps.txt
+    xargs -a /tmp/matlab-deps.txt apt-get install -y --no-install-recommends \
+        xvfb libgtk2.0-0t64
+    rm -rf /var/lib/apt/lists/* /tmp/matlab-deps.txt
+
+    # Same JupyterHub line as hub.cloud.e-infra.cz (5.5.5; conda-forge has up to 5.5.2)
+    mamba install --yes 'jupyterhub-singleuser=5.5.2'
+    mamba clean --all -f -y
+
+    # The repository's libraries and the MATLAB kernel (jupyter-matlab-proxy), at the
+    # versions in requirements-lock.txt
+    pip install --no-cache-dir -c /opt/mcnb/requirements-lock.txt \
+        "/opt/mcnb[all,jupyterai,matlab]" "jupyterlab>=4.5"
+    pip uninstall -y mcnb
+    rm -rf /opt/mcnb/build /opt/mcnb/src/*.egg-info
+
+    # Open choice, same as in the Dockerfile: switch off Jupyter AI's MCP add-on. Its
+    # file in Jupyter's runtime folder can make the MATLAB kernel crash at start.
+    # jupyter server extension disable --sys-prefix jupyter_server_mcp
+
+    # The image is read-only and runs as the calling user: everything must be readable
+    chmod -R a+rX /opt/mcnb "${CONDA_DIR}"
+
+%environment
+    export CONDA_DIR=/opt/conda
+    # MATLAB for notebook 07 is not in the image: the kernel runs the `matlab` it finds
+    # on PATH. On MetaCentrum that is the shared install under /software, which is
+    # bound into the container and already licensed; elsewhere the folder does not
+    # exist and this line changes nothing.
+    export PATH="${CONDA_DIR}/bin:${PATH}:/software/matlab-25.3/bin"
+    export MWI_USE_EXISTING_LICENSE=True
+
+%labels
+    org.opencontainers.image.base.name quay.io/jupyter/r-notebook:2026-11-30

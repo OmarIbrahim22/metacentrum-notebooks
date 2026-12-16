@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: Python 3 (ipykernel)
+#     display_name: Python 3.11 (mcnb)
 #     language: python
-#     name: python3
+#     name: mcnb
 # ---
 
 # %% [markdown]
@@ -32,6 +32,7 @@
 # - How to send chat completion requests
 # - How to handle streaming and non-streaming responses
 # - How to manage API errors and rate limits
+# - How to get JSON output that follows a schema, and how to use embeddings for semantic search
 # - Best practices for prompt engineering in notebooks
 
 # %% [markdown]
@@ -72,109 +73,76 @@
 # pip install -e ".[openwebui]"
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell).
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
 #
 # **Note**: We use the `openai` package because Open WebUI provides an OpenAI-compatible API.
 
 # %% [markdown]
 # ## Setup
-
-# %% [markdown]
-# ### Locate `mcnb`
 #
-# Adds the repo's `src/` to the path if `mcnb` isn't already installed —
-# no install, no restart.
+# Run this cell once. It finds the helper code of this repository, checks that the needed packages are installed, and reads your e-INFRA CZ key from the `env` file. If something is missing, it tells you what to do.
 
 # %%
 import importlib.util as _importlib_util
+import sys as _sys
 from pathlib import Path as _Path
 
-def _find_repo_root():
-    """Walk up from CWD searching for pyproject.toml or .git marker."""
-    start = _Path().resolve()
-    for candidate in [start] + list(start.parents):
-        if (candidate / "pyproject.toml").exists() or (candidate / ".git").exists():
-            return candidate
-    return None
-
 if _importlib_util.find_spec("mcnb") is None:
-    # Not installed — try adding the repo's src/ to sys.path (no install, no restart).
-    import sys as _sys
-    _repo_root = _find_repo_root()
+    # Not installed: add the repo's src/ to sys.path (no install, no restart).
+    _start = _Path().resolve()
+    _repo_root = next(
+        (p for p in [_start, *_start.parents] if (p / "pyproject.toml").exists() or (p / ".git").exists()),
+        None,
+    )
     for _p in ([_repo_root / "src"] if _repo_root else []) + [_Path("src"), _Path("../src")]:
         if (_p / "mcnb").exists():
             _sys.path.insert(0, str(_p.resolve()))
             break
     if _importlib_util.find_spec("mcnb") is None:
         raise ImportError(
-            "Cannot find mcnb. Either:\n"
-            "  1. Run this notebook from within the cloned repository\n"
-            "  2. Or install it explicitly: pip install -e /path/to/this/repo"
+            "Cannot find mcnb, the helper package of this repository.\n"
+            "This notebook does not work as a single downloaded file: it needs the whole repository.\n"
+            "Download the repository and open the notebook from its notebooks/ folder:\n"
+            "  git clone https://github.com/OmarIbrahim22/metacentrum-notebooks.git\n"
+            "  (or on GitHub: Code -> Download ZIP)\n"
+            "Setup instructions: https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use"
         )
     print("✓ mcnb found via sys.path (no install needed)")
 else:
     print("✓ mcnb installed")
 
-# %% [markdown]
-# ### Dependency Check
-#
-# This only *checks* that dependencies are importable — it never installs
-# anything on its own. If something is missing, it tells you the exact
-# command to run yourself in a terminal.
-
-# %%
 from mcnb.util import require_deps
 
 require_deps({"python-dotenv": "dotenv", "openai": "openai"}, extra="openwebui")
 print("✓ Dependencies available")
 
-try:
-    from IPython import get_ipython as _get_ipython
-    _ip = _get_ipython()
-    if _ip is not None:
-        _ip.run_line_magic("load_ext", "autoreload")
-        _ip.run_line_magic("autoreload", "2")
-        print("✓ autoreload enabled")
-except Exception:
-    pass
+from IPython import get_ipython as _get_ipython
+
+_ip = _get_ipython()
+if _ip is not None:
+    _ip.run_line_magic("load_ext", "autoreload")
+    _ip.run_line_magic("autoreload", "2")
+
+import json
+
+import openai
+from openai import OpenAI
 
 from mcnb.env import need, optional, mask
 from mcnb.util import print_section, fmt_error
 print("✓ mcnb imported")
 
-from openai import OpenAI
-import openai
-import json
-print("✓ openai imported")
+# Your e-INFRA CZ key from the env file
+EINFRA_AI_BASE_URL = optional("EINFRA_AI_BASE_URL", "https://llm.ai.e-infra.cz/v1")
+EINFRA_AI_TOKEN = need("EINFRA_AI_TOKEN")
+# Optional: which model to chat with. If unset, one is picked from the
+# list the API returns (see "List Available Models").
+EINFRA_AI_MODEL = optional("EINFRA_AI_MODEL")
+
+print(f"✓ e-INFRA CZ key found ({mask(EINFRA_AI_TOKEN)}), model: {EINFRA_AI_MODEL or '(picked from the list below)'}")
 
 # %% [markdown]
-# ### Validate Environment Variables
-
-# %%
-print_section("Validating Credentials")
-
-try:
-    EINFRA_AI_BASE_URL = optional("EINFRA_AI_BASE_URL", "https://llm.ai.e-infra.cz/v1")
-    EINFRA_AI_TOKEN = need("EINFRA_AI_TOKEN")
-    # Optional: which model to chat with. If unset, one is picked from the
-    # list the API returns (see "List Available Models").
-    EINFRA_AI_MODEL = optional("EINFRA_AI_MODEL")
-    
-    print("✓ All required environment variables found")
-    print(f"\nBase URL: {EINFRA_AI_BASE_URL}")
-    print(f"API Token: {mask(EINFRA_AI_TOKEN)}")
-    print(f"Model: {EINFRA_AI_MODEL or '(auto-select)'}")
-    
-except RuntimeError as e:
-    print(f"✗ Missing environment variable: {e}")
-    print("\nPlease configure your .env file with:")
-    print("  EINFRA_AI_BASE_URL=https://llm.ai.e-infra.cz/v1")
-    print("  EINFRA_AI_TOKEN=your_api_token")
-    print("\nSee: https://docs.cerit.io/en/docs/ai-as-a-service/chat-ai")
-    raise
-
-# %% [markdown]
-# ### Create API Client
+# ## Connect to e-INFRA CZ
 
 # %%
 print_section("Creating API Client")
@@ -310,6 +278,18 @@ except Exception as e:
     print("  - Wrong base URL")
     DEFAULT_MODEL = None
     raise
+
+# %% [markdown]
+# **Choose another model (optional).** Put a name from the list above into `MODEL` and run this cell; the steps below then use it. Run it again with another name to switch. Leave `None` to keep the model chosen above.
+
+# %%
+MODEL = None  # e.g. "mini"
+
+if MODEL:
+    if MODEL not in model_ids:
+        print(f"⚠️  '{MODEL}' is not in the list above, trying it anyway")
+    DEFAULT_MODEL = MODEL
+print(f"✓ Model for the steps below: {DEFAULT_MODEL}")
 
 # %% [markdown]
 # ### 2. Simple Chat Completion
@@ -583,19 +563,102 @@ except Exception as e:
     print("\nThis demonstrates proper error handling in production code.")
 
 # %% [markdown]
+# ### 7. Structured Output (JSON)
+#
+# With `response_format` you give the model a JSON schema, and the service makes the reply follow it. The answer can then be read with `json.loads()` instead of parsing free text.
+
+# %%
+print_section("Structured Output (JSON)")
+
+if DEFAULT_MODEL is None:
+    print("⚠️  Skipping - no model available")
+else:
+    schema = {
+        "type": "object",
+        "properties": {
+            "city": {"type": "string"},
+            "country": {"type": "string"},
+            "population_millions": {"type": "number"},
+        },
+        "required": ["city", "country", "population_millions"],
+        "additionalProperties": False,
+    }
+    try:
+        response = client.chat.completions.create(
+            model=DEFAULT_MODEL,
+            messages=[{"role": "user", "content": "What is the capital of France and its population?"}],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {"name": "city_info", "schema": schema, "strict": True},
+            },
+            max_tokens=MAX_TOKENS,
+        )
+        data = json.loads(get_answer(response, "structured output"))
+        print("✓ Reply is valid JSON:")
+        print(json.dumps(data, indent=2))
+        print(f"\nRead one field: data['city'] = {data.get('city')!r}")
+    except ValueError as e:  # also catches json.JSONDecodeError
+        print(f"✗ {e}")
+    except openai.APIError as e:
+        print(fmt_error(e, label="structured output"))
+        print("  The chosen model may not support response_format; try another EINFRA_AI_MODEL.")
+
+# %% [markdown]
+# ### 8. Embeddings (Semantic Search)
+#
+# An embedding model turns text into a list of numbers (a vector). Texts with similar meaning get similar vectors, so you can find the document that best matches a question even when they share no words. The cell uses `qwen3-embedding-4b` if the list in step 1 contains it, otherwise the first model whose name contains "embed".
+
+# %%
+print_section("Embeddings (Semantic Search)")
+
+import math
+
+
+def cosine(a, b):
+    """Similarity of two vectors: higher = more similar meaning."""
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+
+
+EMBED_MODEL = None
+if DEFAULT_MODEL is not None:
+    if "qwen3-embedding-4b" in model_ids:
+        EMBED_MODEL = "qwen3-embedding-4b"
+    else:  # the service replaces models over time: fall back to any embedding model
+        EMBED_MODEL = next((m for m in model_ids if "embed" in m.lower()), None)
+
+if EMBED_MODEL is None:
+    print("⚠️  Skipping - no embedding model in the list")
+else:
+    documents = [
+        "To run a batch job on MetaCentrum, write a script and submit it with qsub.",
+        "Large research data can be stored in S3 object storage.",
+        "Apple pie needs apples, flour, butter and sugar.",
+    ]
+    question = "How do I start a computation on the cluster?"
+    try:
+        result = client.embeddings.create(model=EMBED_MODEL, input=[question] + documents)
+        vectors = [item.embedding for item in result.data]
+        print(f"✓ Embedded {len(vectors)} texts with '{EMBED_MODEL}' ({len(vectors[0])} numbers each)\n")
+
+        print(f"Question: {question}\n")
+        print("Documents, best match first:")
+        scores = [(cosine(vectors[0], v), doc) for v, doc in zip(vectors[1:], documents)]
+        for score, doc in sorted(scores, reverse=True):
+            print(f"  {score:.2f}  {doc}")
+    except openai.APIError as e:
+        print(fmt_error(e, label="embeddings"))
+
+# %% [markdown]
 # ## Cleanup
 #
 # No cleanup needed - API calls are stateless and don't create persistent resources.
-
-# %%
-print_section("Cleanup")
-
-print("✓ No cleanup needed - API calls are stateless")
-print("\n⚠️  Best practices:")
-print("  - Monitor your API usage and respect the service's fair-use limits")
-print("  - Use appropriate max_tokens to avoid waste")
-print("  - Implement rate limiting for production use")
-print("  - Cache responses when appropriate")
+#
+# Best practices:
+# - Monitor your API usage and respect the service's fair-use limits
+# - Use appropriate `max_tokens` to avoid waste
+# - Implement rate limiting for production use
+# - Cache responses when appropriate
 
 # %% [markdown]
 # ## Troubleshooting
@@ -685,7 +748,6 @@ print("  - Cache responses when appropriate")
 # - **RAG (Retrieval Augmented Generation)** - Combine with document search
 # - **Agents** - Build autonomous task executors
 # - **Fine-tuning** - Customize models for your use case (if supported)
-# - **Embeddings** - Generate vector representations for semantic search
 
 # %% [markdown]
 # ### Integration Ideas

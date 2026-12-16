@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: Python 3 (ipykernel)
+#     display_name: Python 3.11 (mcnb)
 #     language: python
-#     name: python3
+#     name: mcnb
 # ---
 
 # %% [markdown]
@@ -29,6 +29,7 @@
 # %% [markdown]
 # ## What You Will Learn
 #
+# - How to search existing public records
 # - How to authenticate with Invenio REST API using personal access tokens
 # - How to validate API access and check permissions
 # - How to create draft records programmatically
@@ -75,108 +76,98 @@
 # pip install -e ".[invenio]"
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell).
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
 
 # %% [markdown]
 # ## Setup
-
-# %% [markdown]
-# ### Locate `mcnb`
 #
-# Adds the repo's `src/` to the path if `mcnb` isn't already installed —
-# no install, no restart.
+# Run this cell once. It finds the helper code of this repository, checks that the needed packages are installed, and reads your repository token from the `env` file. If something is missing, it tells you what to do.
 
 # %%
 import importlib.util as _importlib_util
+import sys as _sys
 from pathlib import Path as _Path
 
-def _find_repo_root():
-    """Walk up from CWD searching for pyproject.toml or .git marker."""
-    start = _Path().resolve()
-    for candidate in [start] + list(start.parents):
-        if (candidate / "pyproject.toml").exists() or (candidate / ".git").exists():
-            return candidate
-    return None
-
 if _importlib_util.find_spec("mcnb") is None:
-    # Not installed — try adding the repo's src/ to sys.path (no install, no restart).
-    import sys as _sys
-    _repo_root = _find_repo_root()
+    # Not installed: add the repo's src/ to sys.path (no install, no restart).
+    _start = _Path().resolve()
+    _repo_root = next(
+        (p for p in [_start, *_start.parents] if (p / "pyproject.toml").exists() or (p / ".git").exists()),
+        None,
+    )
     for _p in ([_repo_root / "src"] if _repo_root else []) + [_Path("src"), _Path("../src")]:
         if (_p / "mcnb").exists():
             _sys.path.insert(0, str(_p.resolve()))
             break
     if _importlib_util.find_spec("mcnb") is None:
         raise ImportError(
-            "Cannot find mcnb. Either:\n"
-            "  1. Run this notebook from within the cloned repository\n"
-            "  2. Or install it explicitly: pip install -e /path/to/this/repo"
+            "Cannot find mcnb, the helper package of this repository.\n"
+            "This notebook does not work as a single downloaded file: it needs the whole repository.\n"
+            "Download the repository and open the notebook from its notebooks/ folder:\n"
+            "  git clone https://github.com/OmarIbrahim22/metacentrum-notebooks.git\n"
+            "  (or on GitHub: Code -> Download ZIP)\n"
+            "Setup instructions: https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use"
         )
     print("✓ mcnb found via sys.path (no install needed)")
 else:
     print("✓ mcnb installed")
 
-# %% [markdown]
-# ### Dependency Check
-#
-# This only *checks* that dependencies are importable — it never installs
-# anything on its own. If something is missing, it tells you the exact
-# command to run yourself in a terminal.
-
-# %%
 from mcnb.util import require_deps
 
 require_deps({"python-dotenv": "dotenv", "requests": "requests"}, extra="invenio")
 print("✓ Dependencies available")
 
-try:
-    from IPython import get_ipython as _get_ipython
-    _ip = _get_ipython()
-    if _ip is not None:
-        _ip.run_line_magic("load_ext", "autoreload")
-        _ip.run_line_magic("autoreload", "2")
-        print("✓ autoreload enabled")
-except Exception:
-    pass
+from IPython import get_ipython as _get_ipython
+
+_ip = _get_ipython()
+if _ip is not None:
+    _ip.run_line_magic("load_ext", "autoreload")
+    _ip.run_line_magic("autoreload", "2")
+
+import json
+from datetime import datetime
+
+import requests
 
 from mcnb.env import need, optional, mask
 from mcnb.util import print_section, fmt_error, safe_get
 print("✓ mcnb imported")
 
-import requests
-import json
-from datetime import datetime
-print("✓ requests imported")
+# Your repository token from the env file
+NRP_BASE = optional("NRP_BASE", "https://datarepo.eosc.cz").rstrip("/")
+# NRP repositories create drafts under a model-specific endpoint
+# (POST /api/<model>). "datasets" is the Catch-all Repository's default
+# model; plain InvenioRDM instances use "records".
+NRP_MODEL = optional("NRP_MODEL", "datasets")
+NRP_TOKEN = need("NRP_TOKEN")
+
+print(f"✓ Repository token found ({mask(NRP_TOKEN)}): {NRP_BASE}, model: {NRP_MODEL}")
 
 # %% [markdown]
-# ### Validate Environment Variables
+# ## Search Public Records
+#
+# Reading goes the other way from uploading: search the repository for existing public records. Public records can be read without a token, so this cell uses plain `requests.get` instead of the authenticated session. Change `SEARCH_QUERY` to search for something else.
 
 # %%
-print_section("Validating Credentials")
+print_section("Searching Public Records")
 
-try:
-    NRP_BASE = optional("NRP_BASE", "https://datarepo.eosc.cz").rstrip("/")
-    # NRP repositories create drafts under a model-specific endpoint
-    # (POST /api/<model>). "datasets" is the Catch-all Repository's default
-    # model; plain InvenioRDM instances use "records".
-    NRP_MODEL = optional("NRP_MODEL", "datasets")
-    NRP_TOKEN = need("NRP_TOKEN")
+SEARCH_QUERY = "climate"
 
-    print("✓ All required environment variables found")
-    print(f"\nBase URL: {NRP_BASE}")
-    print(f"Model: {NRP_MODEL}")
-    print(f"Token: {mask(NRP_TOKEN)}")
+response = requests.get(
+    f"{NRP_BASE}/api/{NRP_MODEL}",
+    params={"q": SEARCH_QUERY, "size": 3},
+    timeout=30,
+)
+response.raise_for_status()
+results = response.json()["hits"]
 
-except RuntimeError as e:
-    print(f"✗ Missing environment variable: {e}")
-    print("\nPlease configure your .env file with:")
-    print("  NRP_BASE=https://datarepo.eosc.cz")
-    print("  NRP_TOKEN=your_personal_access_token")
-    print("\nSee: https://docs.nrp.eosc.cz/")
-    raise
+print(f"✓ {results['total']} public record(s) match '{SEARCH_QUERY}'. First {len(results['hits'])}:")
+for record in results["hits"]:
+    print(f"  - [{record['id']}] {record.get('metadata', {}).get('title', 'Untitled')}")
+    print(f"    {record.get('links', {}).get('self_html', '')}")
 
 # %% [markdown]
-# ### Create API Client Helper
+# ## Connect to the Repository
 
 # %%
 print_section("Setting Up API Client")
@@ -347,103 +338,45 @@ print_section("Uploading File to Draft")
 if DRAFT_ID is None:
     print("⚠️  Skipping file upload - no draft record available")
 else:
-    try:
-        # Create a test file content
-        file_content = f"""Test file from MetaCentrum Jupyter Notebook
+    file_name = "test_file.txt"
+    file_content = f"""Test file from MetaCentrum Jupyter Notebook
 Generated at: {datetime.now()}
 Draft ID: {DRAFT_ID}
 
 This is a minimal working demo of the Invenio repository API.
 """
-        
-        file_name = "test_file.txt"
-        
-        # Start file upload. Always follow the links the API returns instead
-        # of building URLs by hand — the paths differ between repositories.
+
+    # Uploading a file takes three requests: init -> PUT content -> commit.
+    # Each one follows the links the API returns instead of building URLs
+    # by hand, because the paths differ between repositories.
+    step = "init"
+    try:
         files_link = DRAFT_DATA.get("links", {}).get("files", f"{DRAFT_URL}/files")
-        
-        # Initialize file upload
-        try:
-            init_response = session.post(
-                files_link,
-                json=[{"key": file_name}],
-                timeout=30,
-            )
-        except requests.exceptions.RequestException as e:
-            print(fmt_error(e, label="file upload init"))
-            raise
-
-        if init_response.status_code not in [200, 201]:
-            print(f"✗ File initialization failed (HTTP {init_response.status_code})")
-            print(f"  Response: {init_response.text}")
-            raise RuntimeError(f"File init failed with HTTP {init_response.status_code}")
-
+        response = session.post(files_link, json=[{"key": file_name}], timeout=30)
+        response.raise_for_status()
+        file_links = response.json()["entries"][0]["links"]
         print(f"✓ File upload initialized: {file_name}")
 
-        try:
-            file_info = init_response.json()
-        except requests.exceptions.JSONDecodeError as e:
-            print(fmt_error(e, label="parse file-init response"))
-            print(f"  Raw response: {init_response.text}")
-            raise
+        step = "content upload"
+        response = session.put(
+            file_links["content"],
+            data=file_content.encode("utf-8"),
+            headers={"Content-Type": "application/octet-stream"},
+            timeout=30,
+        )
+        response.raise_for_status()
+        print(f"✓ File content uploaded ({len(file_content)} bytes)")
 
-        entries = file_info.get("entries", [])
-        if not entries:
-            print("✗ No upload entries returned from file init")
-            print(f"  Full response: {file_info}")
-            raise RuntimeError("No upload entries returned")
-
-        upload_link = entries[0].get("links", {}).get("content")
-        if not upload_link:
-            print("✗ No content upload link in response")
-            print(f"  Entry links: {entries[0].get('links', {})}")
-            raise RuntimeError("Missing content upload link")
-
-        # Upload file content
-        try:
-            upload_response = session.put(
-                upload_link,
-                data=file_content.encode('utf-8'),
-                headers={"Content-Type": "application/octet-stream"},
-                timeout=30,
-            )
-        except requests.exceptions.RequestException as e:
-            print(fmt_error(e, label="file content upload"))
-            raise
-
-        if upload_response.status_code not in [200, 201]:
-            print(f"✗ File upload failed (HTTP {upload_response.status_code})")
-            print(f"  Response: {upload_response.text}")
-            raise RuntimeError(f"Content upload failed with HTTP {upload_response.status_code}")
-
-        print(f"✓ File content uploaded successfully")
-        print(f"  Size: {len(file_content)} bytes")
-
-        # Commit the file
-        commit_link = entries[0].get("links", {}).get("commit")
-        if not commit_link:
-            print("✗ No commit link in response — cannot finalize file")
-            print(f"  Entry links: {entries[0].get('links', {})}")
-            raise RuntimeError("Missing commit link")
-
-        try:
-            commit_response = session.post(commit_link, timeout=30)
-        except requests.exceptions.RequestException as e:
-            print(fmt_error(e, label="file commit"))
-            raise
-
-        if commit_response.status_code in [200, 201]:
-            print(f"✓ File committed to draft")
-        else:
-            print(f"⚠️  File commit returned HTTP {commit_response.status_code}")
-            print(f"  Response: {commit_response.text}")
+        step = "commit"
+        response = session.post(file_links["commit"], timeout=30)
+        response.raise_for_status()
+        print("✓ File committed to draft")
 
     except requests.exceptions.RequestException as e:
-        print(fmt_error(e, label="file upload"))
-    except RuntimeError:
-        pass  # already printed above
-    except Exception as e:
-        print(fmt_error(e, label="file upload — unexpected error"))
+        # Print the error and go on, so the Cleanup cell still deletes the draft.
+        print(fmt_error(e, label=f"file upload, step '{step}'"))
+        if e.response is not None:
+            print(f"  Response: {e.response.text}")
 
 # %% [markdown]
 # ### 4. Retrieve Draft Record Details

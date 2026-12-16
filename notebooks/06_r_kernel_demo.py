@@ -129,7 +129,7 @@ tryCatch({
 
   for (pkg in packages_to_check) {
     result <- tryCatch(
-      require(pkg, character.only = TRUE, quietly = TRUE),
+      requireNamespace(pkg, quietly = TRUE),  # only checks it is installed; does not load it
       error = function(e) FALSE
     )
     if (result) {
@@ -382,7 +382,7 @@ tryCatch({
   example_package <- "jsonlite"
 
   pkg_available <- tryCatch(
-    require(example_package, character.only = TRUE, quietly = TRUE),
+    requireNamespace(example_package, quietly = TRUE),
     error = function(e) FALSE
   )
 
@@ -410,15 +410,7 @@ tryCatch({
 # ## Cleanup
 #
 # No cleanup needed - this notebook only performs in-memory operations.
-
-# %% vscode={"languageId": "r"}
-cat(paste0("\n", strrep("=", 60)), "\n")
-cat("Cleanup\n")
-cat(strrep("=", 61), "\n\n")
-
-cat("✓ No cleanup needed\n")
-cat("\nAll operations were in-memory.\n")
-cat("Workspace can be cleared with: rm(list=ls())\n")
+# The workspace can be cleared with `rm(list=ls())`.
 
 # %% [markdown]
 # ## Troubleshooting

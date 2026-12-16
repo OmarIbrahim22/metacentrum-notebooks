@@ -7,16 +7,18 @@ name = "mcnb"
 version = "0.1.0"
 description = "MetaCentrum/e-INFRA CZ notebook utilities"
 license = {text = "MIT"}
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = ["python-dotenv"]
 
 [project.optional-dependencies]
 s3 = ["boto3>=1.34"]
 invenio = ["requests>=2.31"]
-openstack = ["openstacksdk>=3.0"]
-openwebui = ["openai>=1.0"]
-all = ["boto3>=1.34", "requests>=2.31", "openstacksdk>=3.0", "openai>=1.0"]
-dev = ["jupytext", "pytest>=7", "nbclient>=0.9", "nbformat>=5", "tomli>=2; python_version<'3.11'"]
+openstack = ["openstacksdk>=3.3"]
+openwebui = ["openai>=1.40"]
+all = ["boto3>=1.34", "requests>=2.31", "openstacksdk>=3.3", "openai>=1.40"]
+jupyterai = ["jupyter-ai[magics,jupyternaut]>=3.2"]  # notebook 08; not in "all"
+matlab = ["jupyter-matlab-proxy>=0.21"]  # notebook 07 kernel; MATLAB itself comes from the host; not in "all"
+dev = ["jupytext", "ipython", "pytest>=7", "nbclient>=0.9", "nbformat>=5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

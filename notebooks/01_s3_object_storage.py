@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: Python 3 (ipykernel)
+#     display_name: Python 3.11 (mcnb)
 #     language: python
-#     name: python3
+#     name: mcnb
 # ---
 
 # %% [markdown]
@@ -75,133 +75,86 @@
 # pip install -e ".[s3]"
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell).
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
 
 # %% [markdown]
 # ## Setup
-
-# %% [markdown]
-# ### Locate `mcnb`
 #
-# Adds the repo's `src/` to the path if `mcnb` isn't already installed —
-# no install, no restart.
+# Run this cell once. It finds the helper code of this repository, checks that the needed packages are installed, and reads your S3 credentials from the `env` file. If something is missing, it tells you what to do.
+#
+# Without `S3_BUCKET`, the notebook works in a temporary bucket of its own, which the Cleanup section deletes again.
 
 # %%
 import importlib.util as _importlib_util
+import sys as _sys
 from pathlib import Path as _Path
 
-def _find_repo_root():
-    """Walk up from CWD searching for pyproject.toml or .git marker."""
-    start = _Path().resolve()
-    for candidate in [start] + list(start.parents):
-        if (candidate / "pyproject.toml").exists() or (candidate / ".git").exists():
-            return candidate
-    return None
-
 if _importlib_util.find_spec("mcnb") is None:
-    # Not installed — try adding the repo's src/ to sys.path (no install, no restart).
-    import sys as _sys
-    _repo_root = _find_repo_root()
+    # Not installed: add the repo's src/ to sys.path (no install, no restart).
+    _start = _Path().resolve()
+    _repo_root = next(
+        (p for p in [_start, *_start.parents] if (p / "pyproject.toml").exists() or (p / ".git").exists()),
+        None,
+    )
     for _p in ([_repo_root / "src"] if _repo_root else []) + [_Path("src"), _Path("../src")]:
         if (_p / "mcnb").exists():
             _sys.path.insert(0, str(_p.resolve()))
             break
     if _importlib_util.find_spec("mcnb") is None:
         raise ImportError(
-            "Cannot find mcnb. Either:\n"
-            "  1. Run this notebook from within the cloned repository\n"
-            "  2. Or install it explicitly: pip install -e /path/to/this/repo"
+            "Cannot find mcnb, the helper package of this repository.\n"
+            "This notebook does not work as a single downloaded file: it needs the whole repository.\n"
+            "Download the repository and open the notebook from its notebooks/ folder:\n"
+            "  git clone https://github.com/OmarIbrahim22/metacentrum-notebooks.git\n"
+            "  (or on GitHub: Code -> Download ZIP)\n"
+            "Setup instructions: https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use"
         )
     print("✓ mcnb found via sys.path (no install needed)")
 else:
     print("✓ mcnb installed")
 
-# %% [markdown]
-# ### Dependency Check
-#
-# This only *checks* that dependencies are importable — it never installs
-# anything on its own. If something is missing, it tells you the exact
-# command to run yourself in a terminal.
-
-# %%
 from mcnb.util import require_deps
 
 require_deps({"python-dotenv": "dotenv", "boto3": "boto3"}, extra="s3")
 print("✓ Dependencies available")
 
-try:
-    from IPython import get_ipython as _get_ipython
-    _ip = _get_ipython()
-    if _ip is not None:
-        _ip.run_line_magic("load_ext", "autoreload")
-        _ip.run_line_magic("autoreload", "2")
-        print("✓ autoreload enabled")
-except Exception:
-    pass
+from IPython import get_ipython as _get_ipython
+
+_ip = _get_ipython()
+if _ip is not None:
+    _ip.run_line_magic("load_ext", "autoreload")
+    _ip.run_line_magic("autoreload", "2")
+
+import uuid
+from datetime import datetime
+
+import boto3
+from botocore.exceptions import ClientError
 
 from mcnb.env import need, optional, mask
 from mcnb.util import print_section, fmt_error, safe_get
 print("✓ mcnb imported")
 
-import boto3
-from botocore.exceptions import ClientError
-from datetime import datetime
-import uuid
-print("✓ boto3 imported")
+# Your S3 credentials from the env file
+S3_ENDPOINT = need("S3_ENDPOINT")
+S3_ACCESS_KEY = need("S3_ACCESS_KEY")
+S3_SECRET_KEY = need("S3_SECRET_KEY")
+S3_BUCKET = optional("S3_BUCKET") or None
+
+# Without S3_BUCKET the notebook works in a temporary bucket of its own.
+# Bucket names are global per endpoint, so the name gets a random suffix.
+TEMP_BUCKET = S3_BUCKET is None
+if TEMP_BUCKET:
+    S3_BUCKET = f"mcnb-test-{datetime.now():%Y%m%dt%H%M%S}-{uuid.uuid4().hex[:6]}"
+
+print(f"✓ S3 credentials found ({mask(S3_ACCESS_KEY)}): {S3_ENDPOINT}")
+print(f"✓ Bucket: {S3_BUCKET}" + (" (temporary, S3_BUCKET not set)" if TEMP_BUCKET else ""))
 
 # %% [markdown]
-# ### Validate Environment Variables
-
-# %%
-print_section("Validating Credentials")
-
-try:
-    S3_ENDPOINT = need("S3_ENDPOINT")
-    S3_ACCESS_KEY = need("S3_ACCESS_KEY")
-    S3_SECRET_KEY = need("S3_SECRET_KEY")
-    S3_BUCKET = optional("S3_BUCKET") or None
-
-    # Without S3_BUCKET the notebook works in a temporary bucket of its own.
-    # Bucket names are global per endpoint, so the name gets a random suffix.
-    TEMP_BUCKET = S3_BUCKET is None
-    if TEMP_BUCKET:
-        S3_BUCKET = f"mcnb-test-{datetime.now():%Y%m%dt%H%M%S}-{uuid.uuid4().hex[:6]}"
-
-    print("✓ All required environment variables found")
-    print(f"\nEndpoint: {S3_ENDPOINT}")
-    print(f"Access Key: {mask(S3_ACCESS_KEY)}")
-    print(f"Secret Key: {mask(S3_SECRET_KEY)}")
-    if TEMP_BUCKET:
-        print(f"Bucket: {S3_BUCKET} (temporary, S3_BUCKET not set)")
-    else:
-        print(f"Bucket: {S3_BUCKET}")
-    
-except RuntimeError as e:
-    print(f"✗ Missing environment variable: {e}")
-    print("\nPlease configure your .env file with:")
-    print("  S3_ENDPOINT=https://s3.cl4.du.cesnet.cz")
-    print("  S3_ACCESS_KEY=your_access_key")
-    print("  S3_SECRET_KEY=your_secret_key")
-    print("  S3_BUCKET=your-bucket-name   # optional")
-    print("\nSee: https://docs.du.cesnet.cz/en/docs/object-storage-s3/s3-service")
-    raise
-
-# %% [markdown]
-# ### Create S3 Client
-#
-# **Note (Python 3.9):** on platforms whose kernel runs Python 3.9 (such as
-# MetaCentrum OnDemand), boto3 warns that it no longer supports that version.
-# The client still works, so the cell below hides this one warning. Newer boto3
-# releases will not install on Python 3.9; use a Python 3.10+ kernel for them.
+# ## Connect to S3
 
 # %%
 print_section("Creating S3 Client")
-
-import warnings
-from boto3.exceptions import PythonDeprecationWarning
-
-# Known and harmless on Python 3.9; see the note above.
-warnings.filterwarnings("ignore", category=PythonDeprecationWarning)
 
 s3_client = boto3.client(
     "s3",
@@ -454,10 +407,52 @@ except ClientError as e:
     print(f"  Message: {error_msg}")
 
 # %% [markdown]
+# ### 8. Files on Disk and CSV Data in Memory
+#
+# `upload_file` and `download_file` copy whole files between your disk and the
+# bucket; for large files boto3 splits the transfer into parts on its own. A CSV
+# can also be read straight into memory, without saving it to disk first. The
+# standard `csv` module is used here; with pandas installed,
+# `pd.read_csv(io.BytesIO(body))` gives a DataFrame from the same bytes.
+
+# %%
+import csv
+import io
+import tempfile
+from pathlib import Path
+
+print_section("Files and CSV Data")
+
+_stamp = datetime.now().strftime('%Y%m%dT%H%M%S')
+file_key = f"mcnb-demo/file-{_stamp}.txt"
+csv_key = f"mcnb-demo/data-{_stamp}.csv"
+
+try:
+    # A real file: upload it, download it under another name, compare
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / "upload.txt", Path(tmp) / "download.txt"
+        src.write_text("Hello from a file on disk!\n")
+        s3_client.upload_file(str(src), S3_BUCKET, file_key)
+        s3_client.download_file(S3_BUCKET, file_key, str(dst))
+        same = dst.read_text() == src.read_text()
+        print(f"{'✓' if same else '✗'} upload_file / download_file: s3://{S3_BUCKET}/{file_key}"
+              f" ({'content matches' if same else 'content differs'})")
+
+    # A CSV read straight into memory
+    s3_client.put_object(Bucket=S3_BUCKET, Key=csv_key,
+                         Body=b"day,temp_c\n1,21.5\n2,23.0\n3,19.8\n")
+    body = s3_client.get_object(Bucket=S3_BUCKET, Key=csv_key)["Body"].read()
+    rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
+    print(f"✓ CSV read into memory: {len(rows)} rows, first row {rows[0]}")
+except ClientError as e:
+    error_code = safe_get(e.response, "Error", "Code", default="UNKNOWN")
+    print(f"✗ File / CSV demo failed: {error_code}")
+
+# %% [markdown]
 # ## Cleanup
 #
-# Delete the test object we created, and the temporary bucket if the notebook
-# created one in step 2. A bucket named in `S3_BUCKET` is never deleted.
+# Delete the test objects we created (steps 3 and 8), and the temporary bucket if
+# the notebook created one in step 2. A bucket named in `S3_BUCKET` is never deleted.
 
 # %%
 print_section("Cleanup")
@@ -476,7 +471,7 @@ if "test_key" in globals():
             s3_client.head_object(Bucket=S3_BUCKET, Key=test_key)
             print("⚠️  Object still exists (eventual consistency?)")
         except ClientError as e:
-            if safe_get(e.response, "Error", "Code") == "404":
+            if safe_get(e.response, "Error", "Code") in ("404", "NoSuchKey"):
                 print("✓ Deletion verified")
             else:
                 error_code = safe_get(e.response, "Error", "Code", default="UNKNOWN")
@@ -491,6 +486,15 @@ if "test_key" in globals():
         print("  You may need to delete the object manually")
 else:
     print("No test object was uploaded")
+
+# The objects from step 8 (absent if that step did not run)
+for _key in (globals().get("file_key"), globals().get("csv_key")):
+    if _key:
+        try:
+            s3_client.delete_object(Bucket=S3_BUCKET, Key=_key)
+            print(f"✓ Deleted: {_key}")
+        except ClientError as e:
+            print(f"✗ Could not delete {_key}: {safe_get(e.response, 'Error', 'Code', default='UNKNOWN')}")
 
 if TEMP_BUCKET:
     try:

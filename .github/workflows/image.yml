@@ -1,0 +1,68 @@
+name: image
+
+on:
+  workflow_dispatch:      # run by hand: Actions tab -> image -> Run workflow
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/image.yml
+      - Dockerfile
+      - .dockerignore
+      - requirements-lock.txt
+      - pyproject.toml
+      - src/**
+      - notebooks/**
+      - env.example
+    tags: ["v*"]          # or push a version tag, e.g. v0.1
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Free disk space (the image is several GB, the runner has 14 GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@9ec57ed1fcdbf14dcef7dfbe97b2010124a938b7
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha,format=long
+
+      - uses: docker/build-push-action@f2a1d5e99d037542a71f64918e516c093c6f3fc4
+        id: publish
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Show image names for Cloud JupyterHub
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          {
+            echo '### Custom Image · hub.cloud.e-infra.cz'
+            echo 'Use one of these tags after making the package public:'
+            echo '```'
+            echo "$TAGS"
+            echo '```'
+            echo "Build digest: \`$DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"

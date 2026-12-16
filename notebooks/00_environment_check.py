@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.5
 #   kernelspec:
-#     display_name: Python 3 (ipykernel)
+#     display_name: Python 3.11 (mcnb)
 #     language: python
-#     name: python3
+#     name: mcnb
 # ---
 
 # %% [markdown]
@@ -38,7 +38,7 @@
 #
 # ### Access Requirements
 #
-# - Python 3.8+
+# - Python 3.11+
 # - Jupyter environment (local, ondemand.metacentrum.cz, or jupyter.e-infra.cz)
 
 # %% [markdown]
@@ -48,72 +48,53 @@
 # pip install -e .
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell).
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
 
 # %% [markdown]
 # ## Setup
 #
-# ### Locate `mcnb`
-#
-# Adds the repo's `src/` to the path if `mcnb` isn't already installed —
-# no install, no restart.
+# Run this cell once. It finds the helper code of this repository, checks that the needed packages are installed. If something is missing, it tells you what to do.
 
 # %%
-import sys
 import importlib.util as _importlib_util
+import sys
 from pathlib import Path as _Path
 
-def _find_repo_root():
-    """Walk up from CWD searching for pyproject.toml or .git marker."""
-    start = _Path().resolve()
-    for candidate in [start] + list(start.parents):
-        if (candidate / "pyproject.toml").exists() or (candidate / ".git").exists():
-            return candidate
-    return None
-
 if _importlib_util.find_spec("mcnb") is None:
-    # Not installed — try adding the repo's src/ to sys.path (no install, no restart).
-    _repo_root = _find_repo_root()
+    # Not installed: add the repo's src/ to sys.path (no install, no restart).
+    _start = _Path().resolve()
+    _repo_root = next(
+        (p for p in [_start, *_start.parents] if (p / "pyproject.toml").exists() or (p / ".git").exists()),
+        None,
+    )
     for _p in ([_repo_root / "src"] if _repo_root else []) + [_Path("src"), _Path("../src")]:
         if (_p / "mcnb").exists():
             sys.path.insert(0, str(_p.resolve()))
             break
     if _importlib_util.find_spec("mcnb") is None:
         raise ImportError(
-            "Cannot find mcnb. Either:\n"
-            "  1. Run this notebook from within the cloned repository\n"
-            "  2. Or install it explicitly: pip install -e /path/to/this/repo"
+            "Cannot find mcnb, the helper package of this repository.\n"
+            "This notebook does not work as a single downloaded file: it needs the whole repository.\n"
+            "Download the repository and open the notebook from its notebooks/ folder:\n"
+            "  git clone https://github.com/OmarIbrahim22/metacentrum-notebooks.git\n"
+            "  (or on GitHub: Code -> Download ZIP)\n"
+            "Setup instructions: https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use"
         )
     print("✓ mcnb found via sys.path (no install needed)")
 else:
     print("✓ mcnb installed")
 
-# %% [markdown]
-# ### Dependency Check
-#
-# This only *checks* that `python-dotenv` is importable — it never installs
-# anything on its own. If something is missing, it tells you the exact
-# command to run yourself in a terminal.
-
-# %%
 from mcnb.util import require_deps
 
 require_deps({"python-dotenv": "dotenv"})
-print("✓ All core dependencies available")
+print("✓ Dependencies available")
 
-# %% [markdown]
-# Import the rest of the shared utilities from the `mcnb` package:
+from IPython import get_ipython as _get_ipython
 
-# %%
-try:
-    from IPython import get_ipython as _get_ipython
-    _ip = _get_ipython()
-    if _ip is not None:
-        _ip.run_line_magic("load_ext", "autoreload")
-        _ip.run_line_magic("autoreload", "2")
-        print("✓ autoreload enabled")
-except Exception:
-    pass
+_ip = _get_ipython()
+if _ip is not None:
+    _ip.run_line_magic("load_ext", "autoreload")
+    _ip.run_line_magic("autoreload", "2")
 
 from mcnb.util import (
     detect_environment,
@@ -218,6 +199,11 @@ except Exception as e:
 
 # %% [markdown]
 # ### 4. Filesystem Check
+#
+# On MetaCentrum the home directory has a quota, so large files belong in the
+# session's scratch directory (`$SCRATCHDIR`) or in `/tmp`. Every OnDemand
+# session gets its own scratch directory, which is deleted when the session ends.
+# The size shown is what you asked for when you started the session.
 
 # %%
 import shutil
@@ -237,6 +223,21 @@ try:
     print(f"  Free:  {free_gb:.2f} GB")
 except (PermissionError, OSError) as e:
     print(fmt_error(e, label="disk usage"))
+print()
+
+# Scratch and /tmp: where large temporary files should go on MetaCentrum
+scratch = os.environ.get("SCRATCHDIR")
+if scratch:
+    print(f"SCRATCHDIR: {scratch}")
+    scratch_volume = int(os.environ.get("SCRATCH_VOLUME", 0))  # bytes requested for this job
+    if scratch_volume:
+        print(f"  Size requested for this session: {scratch_volume / 1024**3:.0f} GB")
+else:
+    print("SCRATCHDIR: not set (only MetaCentrum OnDemand sessions have one)")
+try:
+    print(f"/tmp free: {shutil.disk_usage('/tmp').free / 1024**3:.1f} GB")
+except OSError as e:
+    print(fmt_error(e, label="/tmp"))
 print()
 
 # Check if common paths exist
@@ -290,13 +291,13 @@ print_section("Environment Summary")
 # Build checklist
 try:
     ver_tuple = platform.python_version_tuple()
-    py38_ok = ver_tuple[0] == '3' and int(ver_tuple[1]) >= 8
+    py_ok = ver_tuple[0] == '3' and int(ver_tuple[1]) >= 11
 except (IndexError, ValueError) as e:
     print(f"⚠️  Could not parse Python version tuple: {e}")
-    py38_ok = False
+    py_ok = False
 
 checks = [
-    ("Python 3.8+", py38_ok),
+    ("Python 3.11+", py_ok),
     ("Jupyter available", env_info.get('is_jupyter', False)),
     ("GPU available", gpu_info.get('available', False)),
     ("mcnb package accessible", True),  # If we got here, it's accessible

@@ -1,12 +1,7 @@
 """Cross-check notebook install instructions against pyproject.toml extras."""
-import sys
+import tomllib
 
 import pytest
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib  # noqa: F401 (only needed on very old Python)
 
 from conftest import CREDENTIALED_NOTEBOOKS, NOTEBOOKS_DIR, REPO_ROOT
 
