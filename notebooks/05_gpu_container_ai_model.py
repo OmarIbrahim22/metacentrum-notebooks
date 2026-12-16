@@ -40,12 +40,14 @@
 #
 # You need:
 # - A GPU in your session: on OnDemand, choose a GPU when starting the Jupyter session; in a PBS job, request one with `#PBS -l select=1:ncpus=1:ngpus=1`
-# - About 4 GB free in your home directory (Ollama plus a small model) and a few GB more for PyTorch
+# - Disk space for Ollama (about 2 GB), a small model (about 1 GB) and PyTorch (a few GB). On OnDemand and in PBS jobs the notebook puts all three in the job's scratch directory, so request about 20 GB of scratch; elsewhere they go to your home directory
 
 # %% [markdown]
-# ### Install Ollama (once, no root needed)
+# ### Install Ollama (no root needed)
 #
-# Run this in a terminal (on OnDemand: a terminal in the same session):
+# The cell before step 3 downloads Ollama when you set `INSTALL_OLLAMA = True`. On OnDemand and in PBS jobs it goes to the job's scratch directory (`$SCRATCHDIR/ollama`), which is deleted when the job ends, so every new session downloads it again; elsewhere it goes to `~/ollama`, where later sessions find it. The container image of this repository already includes Ollama.
+#
+# To install it once into your home directory instead, run this in a terminal (on OnDemand: a terminal in the same session):
 #
 # ```bash
 # mkdir -p ~/ollama
@@ -59,8 +61,8 @@
 # Where the `zstd` tool is installed (`zstd --version`), `tar` can download and unpack
 # in one step: `curl -fL https://ollama.com/download/ollama-linux-amd64.tar.zst | tar --zstd -x -C ~/ollama`
 #
-# The notebook finds Ollama on `PATH` or in `~/ollama/bin/`. It starts and stops the
-# server itself.
+# The notebook finds Ollama on `PATH`, in `$SCRATCHDIR/ollama/bin/` or in `~/ollama/bin/`.
+# It starts and stops the server itself.
 #
 # **Note**: OnDemand sessions can start with a different home directory setup; check
 # that `~/ollama` and your Python packages are still there before a demo.
@@ -158,17 +160,24 @@ print(f"openai installed:  {'yes' if HAS_OPENAI else 'no (step 5 will be skipped
 # MetaCentrum GPU; see https://ollama.com/library for others.
 LOCAL_LLM_MODEL = optional("LOCAL_LLM_MODEL", "qwen2.5:1.5b")
 
-# Ollama binary: OLLAMA_BIN, else `ollama` on PATH, else ~/ollama/bin/ollama
-# (where the install command in the Prerequisites puts it).
+# On OnDemand and in PBS jobs, PyTorch and Ollama are downloaded into the job's
+# scratch directory. pip unpacks into $TMPDIR first, which has a small quota
+# there, so pip gets the scratch directory as $TMPDIR too.
+SCRATCHDIR = os.environ.get("SCRATCHDIR")
+PIP_ENV = dict(os.environ, TMPDIR=SCRATCHDIR) if SCRATCHDIR else None
+
+# Ollama binary: OLLAMA_BIN, else `ollama` on PATH, else OLLAMA_DIR (where the
+# install cell before step 3 puts it), else ~/ollama (the terminal install).
+OLLAMA_DIR = _Path(SCRATCHDIR) / "ollama" if SCRATCHDIR else _Path.home() / "ollama"
 OLLAMA_BIN = optional("OLLAMA_BIN", None)
 if not OLLAMA_BIN:
-    _home_bin = os.path.expanduser("~/ollama/bin/ollama")
-    OLLAMA_BIN = shutil.which("ollama") or (_home_bin if os.path.exists(_home_bin) else None)
+    _candidates = [OLLAMA_DIR / "bin" / "ollama", _Path.home() / "ollama" / "bin" / "ollama"]
+    OLLAMA_BIN = shutil.which("ollama") or next((str(p) for p in _candidates if p.exists()), None)
 
 CONTAINER_RUNTIME = optional("CONTAINER_RUNTIME", "apptainer")
 
 print(f"Local model:       {LOCAL_LLM_MODEL}")
-print(f"Ollama binary:     {OLLAMA_BIN or 'not found (steps 3-5 will be skipped)'}")
+print(f"Ollama binary:     {OLLAMA_BIN or 'not found (optional install before step 3)'}")
 print(f"Container runtime: {CONTAINER_RUNTIME} (preference for the optional step 6)")
 
 # %% [markdown]
@@ -236,7 +245,7 @@ else:
             "--target", str(TORCH_DIR), "torch"]
     if TORCH_INDEX_URL:
         _cmd += ["--index-url", TORCH_INDEX_URL]
-    _result = subprocess.run(_cmd, capture_output=True, text=True)
+    _result = subprocess.run(_cmd, capture_output=True, text=True, env=PIP_ENV)
     if _result.returncode == 0:
         _sys.path.append(str(TORCH_DIR))
         HAS_TORCH = True
@@ -300,6 +309,45 @@ else:
         print(fmt_error(e, label="PyTorch GPU test"))
 
 # %% [markdown]
+# ### Optional: Install Ollama
+#
+# Steps 3-5 need Ollama. If the Setup cell did not find it, set `INSTALL_OLLAMA = True` and run this cell; the download (about 1.5 GB) takes a few minutes. On OnDemand and in PBS jobs, Ollama goes to the job's scratch directory, which is deleted when the job ends, so every new session downloads it again; elsewhere it goes to `~/ollama`, where later sessions find it. The release is a `.tar.zst` archive, and the OnDemand images have no `zstd` tool, so the cell unpacks it with the Python package `pyzstd`, which it downloads only for this and removes again. If Ollama is already installed, the cell only says so.
+
+# %%
+INSTALL_OLLAMA = False
+OLLAMA_URL = "https://ollama.com/download/ollama-linux-amd64.tar.zst"
+
+if OLLAMA_BIN:
+    print(f"✓ Ollama is available: {OLLAMA_BIN}")
+elif not INSTALL_OLLAMA:
+    print("Skipped: set INSTALL_OLLAMA = True to download Ollama (about 1.5 GB)")
+else:
+    print(f"Downloading Ollama into {OLLAMA_DIR} (a few minutes) ...")
+    # pyzstd and the archive go to a temporary folder in scratch (or the
+    # usual temp folder elsewhere), deleted when the cell finishes.
+    with tempfile.TemporaryDirectory(dir=SCRATCHDIR) as _tmp:
+        try:
+            subprocess.run(
+                [_sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir",
+                 "--target", _tmp, "pyzstd"],
+                env=PIP_ENV, capture_output=True, text=True, check=True,
+            )
+            _archive = os.path.join(_tmp, "ollama.tar.zst")
+            urllib.request.urlretrieve(OLLAMA_URL, _archive)
+            OLLAMA_DIR.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [_sys.executable, "-m", "pyzstd", "-d", _archive, "--tar-output-dir", str(OLLAMA_DIR)],
+                env=dict(os.environ, PYTHONPATH=_tmp), capture_output=True, text=True, check=True,
+            )
+            OLLAMA_BIN = str(OLLAMA_DIR / "bin" / "ollama")
+            print(f"✓ Ollama installed: {OLLAMA_BIN}")
+        except subprocess.CalledProcessError as e:
+            print("✗ The install failed:")
+            print((e.stderr or e.stdout or "").strip()[-1500:])
+        except OSError as e:
+            print(fmt_error(e, label="download Ollama"))
+
+# %% [markdown]
 # ### 3. Start a Local LLM Server (Ollama)
 #
 # [Ollama](https://ollama.com) runs language models on the GPU and serves them
@@ -336,13 +384,7 @@ if SERVER_UP:
     print(f"✓ Server already running at http://{OLLAMA_HOST}")
 elif OLLAMA_BIN is None:
     print("⚠️  Skipping - Ollama is not installed")
-    print("\nInstall it from a terminal (no root needed, about 2 GB):")
-    print("  mkdir -p ~/ollama")
-    print("  python3 -m pip install pyzstd")
-    print("  curl -fL -o ~/ollama.tar.zst https://ollama.com/download/ollama-linux-amd64.tar.zst")
-    print("  python3 -m pyzstd -d ~/ollama.tar.zst --tar-output-dir ~/ollama")
-    print("  rm ~/ollama.tar.zst")
-    print("then re-run the Setup cell and this one.")
+    print("\nSet INSTALL_OLLAMA = True in the cell before this one, run it, then run this one.")
 else:
     try:
         OLLAMA_HOST = f"127.0.0.1:{free_port()}"
@@ -393,7 +435,7 @@ else:
 # The first run downloads the model (about 1 GB for the default). On MetaCentrum
 # it goes to `$SCRATCHDIR/ollama_models`, so it does not use up your home quota;
 # scratch is deleted when the session ends, so each new session downloads it
-# again (request at least 2 GB of scratch). Elsewhere it goes to
+# again (see Prerequisites for how much scratch to request). Elsewhere it goes to
 # `~/.ollama/models` and later runs reuse it. Set `OLLAMA_MODELS` to choose
 # another folder.
 
@@ -690,7 +732,7 @@ print("\nNote: the model and any container images stay cached for later runs.")
 #
 # **The server does not start**
 # - The cell prints the end of the server log; read the error there
-# - Check the binary runs: `~/ollama/bin/ollama --version`
+# - Check that the binary runs: the path the Setup cell printed, with `--version`
 #
 # **The model runs on the CPU (`ollama ps` shows `100% CPU`)**
 # - The session has no GPU, or Ollama could not find the CUDA libraries
@@ -700,9 +742,9 @@ print("\nNote: the model and any container images stay cached for later runs.")
 # - The first download is about 1 GB; re-running the cell resumes it
 # - Check the model name at https://ollama.com/library
 #
-# **Home quota exceeded**
-# - Ollama (~2 GB) and models live in your home directory
-# - Remove unused models: `~/ollama/bin/ollama rm <model>`
+# **`Disk quota exceeded`**
+# - On OnDemand and in PBS jobs the notebook downloads PyTorch, Ollama and the model into `$SCRATCHDIR`; check that the session has scratch (`echo $SCRATCHDIR`) and enough of it (about 20 GB)
+# - Elsewhere Ollama (~2 GB), the models and PyTorch live in your home directory; remove unused models with `~/ollama/bin/ollama rm <model>`
 
 # %% [markdown]
 # ### Container Issues
