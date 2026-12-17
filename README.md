@@ -28,7 +28,7 @@ You can run one notebook independently. Keep the whole repository together so it
 
 1. Clone the repository and install the dependencies for your notebook (see [How to Use](#how-to-use)).
 2. For 01–04 and 08, copy `env.example` to `env` and fill in the credentials for your service.
-3. Run the notebook top to bottom.
+3. Open the notebook with the kernel listed below and work through its cells in order.
 
 Notebooks are committed without outputs. Finish Cleanup in 01 and 02 to remove the test objects and draft record. Notebook 03 is read-only with `RUN_VM_DEMO = False`. Notebook 05 downloads a model (about 1 GB) if Ollama is available and stops its server in Cleanup. Work through 08 cell by cell: one example deliberately raises an error.
 
@@ -38,7 +38,7 @@ Notebooks are committed without outputs. Finish Cleanup in 01 and 02 to remove t
 
 ### On MetaCentrum OnDemand
 
-Choose **Interactive Apps → Jupyter**. For a [custom Singularity image](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup-sif.html), clone the repository as in step 1 and use the built-in Python 3 or R kernel. Notebook 07 additionally needs the shared MATLAB installation and may need its toolbox cache in the session's home.
+At [MetaCentrum OnDemand](https://ondemand.metacentrum.cz/) choose **Interactive Apps → Jupyter** and a persistent work directory. For the full GPU example in 05, request a GPU and about 20 GB of scratch space. After the job starts, connect to JupyterLab.
 
 For the [standard image](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup.html), the system Python is protected. Install the libraries in the job's scratch directory instead:
 
@@ -60,10 +60,21 @@ For the [standard image](https://omaribrahim22.github.io/metacentrum-notebooks-s
 3. Reload the JupyterLab browser tab, open **`00_environment_check.ipynb`** and run all cells -- it verifies your environment. The notebooks open in the "Python 3.11 (mcnb)" kernel; if JupyterLab asks for a kernel, choose that one.
 4. For 06 or 07, check the launcher for the R or MATLAB kernel. The Python environment does not provide either runtime.
 
+#### Custom OnDemand image
+
+If you already have the project's `.sif` file, enter its absolute path on shared storage under **Custom image** in the Jupyter form. To build a copy on Linux x86-64 with Docker and Apptainer, run these commands from the repository root and copy `mcnb.sif` to your MetaCentrum storage:
+
+```bash
+docker build -t mcnb:local .
+apptainer build mcnb.sif docker-daemon://mcnb:local
+```
+
+In the job, follow step 1 above and skip the Python installation. Choose **Python 3** for 00–05 and 08, **R** for 06, or **MATLAB Kernel** for 07. The image includes Ollama. MATLAB requires access to the licensed host installation at `/software/matlab-25.3`. If MATLAB startup times out and its toolbox cache is missing, shut down the kernel and run `/software/matlab-25.3/bin/matlab -nosplash -nodesktop -batch "rehash toolboxcache"` in the job terminal before retrying.
+
 ### On the two e-INFRA CZ hubs
 
-- [jupyter.e-infra.cz](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup-notebooks.html): choose **Default environment** for Python and R. The evaluated profile had no GPU or MATLAB kernel.
-- [hub.cloud.e-infra.cz](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup-cloud.html): choose **Python and R kernels** for 00–06, a GPU-enabled image with a GPU for accelerated 05, or a separate **MATLAB** image for 07. The [custom Docker image](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup-cloud-image.html) provides Python and R, without the MetaCentrum MATLAB installation.
+- [jupyter.e-infra.cz](https://jupyter.e-infra.cz/): [join the Notebooks group](https://signup.e-infra.cz/registrar/?vo=e-infra.cz&group=projects%3Aeinfra-notebooks) if needed, sign in through **CESiD** and choose **Default environment** for Python and R. The evaluated profile had no GPU or MATLAB kernel.
+- [hub.cloud.e-infra.cz](https://hub.cloud.e-infra.cz/): choose **Python and R kernels** for 00–04 and 06, a GPU-enabled image with a GPU for accelerated 05, a licensed **MATLAB** image for 07, or **DataScience NB (AI)** for 08. Alternatively, select **Custom Image** and enter `ghcr.io/omaribrahim22/metacentrum-notebooks:main` for Python and R without the MetaCentrum MATLAB installation.
 
 Clone the repository in a JupyterLab terminal as in step 1 above. For R or MATLAB, open 06 or 07 with the matching kernel. For the custom image, choose **Python 3** without installing packages. For Python on a standard profile, use Python 3.11+ and run these commands from the clone:
 
@@ -90,7 +101,12 @@ python -m ipykernel install --user --name mcnb --display-name "Python (mcnb)"
 jupyter lab
 ```
 
-Use Python 3.11 or newer. Start with `00_environment_check.ipynb`. See the [local guide](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup-local.html) for R and MATLAB. For 08, install the `jupyterai` extra in the same environment before starting JupyterLab.
+Use Python 3.11 or newer. Start with `00_environment_check.ipynb`. For the following notebooks, complete the relevant setup in the activated environment before `jupyter lab`:
+
+- **05:** Install [Ollama](https://ollama.com/download) and put it on `PATH` or set `OLLAMA_BIN` in `env`. On Linux x86-64 you can also set `INSTALL_OLLAMA = True` in the notebook. The PyTorch calculation is optional.
+- **06:** Install R, then run `R -e 'install.packages("IRkernel", repos="https://cloud.r-project.org")'` and `R -e 'IRkernel::installspec(user = TRUE)'`. Choose **R** in JupyterLab.
+- **07:** Install licensed MATLAB and, on Linux, Xvfb. With `matlab` on `PATH`, run `python -m pip install -e ".[matlab]"` and `install-matlab-kernelspec`. Choose **MATLAB Kernel**.
+- **08:** Run `python -m pip install -e ".[jupyterai]"` and select **Python (mcnb)**.
 
 ### Locally with Docker
 
@@ -120,7 +136,7 @@ The [image workflow](.github/workflows/image.yml) publishes to GitHub Container 
 | `.[openstack]` | `openstacksdk` | 03 - OpenStack API |
 | `.[openwebui]` | `openai` | 04 - Open WebUI Chat API, 05 - local model chat |
 | `.[all]` | all of the above | 01–04 and the chat client in 05 |
-| `.[jupyterai]` | `jupyter-ai[magics,jupyternaut]` | 08 - `%%ai` commands; the sidebar also needs a compatible JupyterLab server with the extension installed |
+| `.[jupyterai]` | `jupyter-ai[magics]` | 08 - Jupyter AI commands in notebook cells |
 | `.[matlab]` | `jupyter-matlab-proxy` | 07 - MathWorks kernel for a local, licensed installation of MATLAB |
 
 Notebook 00 needs no extras beyond the base `pip install -e .`. Notebook 05 runs with the base install too; it uses `openai` (`.[openwebui]`), PyTorch (`pip install torch`) and Ollama when they are present and skips those steps otherwise.
@@ -149,13 +165,13 @@ The file `env.example` lists all variables with links to documentation for obtai
 
 **02 -- Invenio Repository**: Invenio REST API for the National Repository Platform (default: Data Catch-all Repository) -- create a draft record, upload a file (three-step process), retrieve draft details, delete the draft. Nothing is published.
 
-**03 -- OpenStack API**: Read-only exploration of e-INFRA OpenStack cloud using `openstacksdk` -- authenticate, list flavors/images, check compute quotas, list servers and networks.
+**03 -- OpenStack API**: Authenticate, list flavors, images, servers and networks, and check quota usage. The optional `RUN_VM_DEMO` step creates a small VM, waits for `ACTIVE` and deletes it using the ID returned by OpenStack.
 
 **04 -- Open WebUI Chat API**: OpenAI-compatible API for e-INFRA AI chat -- list models and pick a chat-capable one, simple chat completion, multi-turn conversation, code generation, streaming responses.
 
 **05 -- GPU + Local AI Model**: Check the session's GPU, compare a PyTorch matrix multiplication on CPU and GPU, start an Ollama server and run a small language model on the GPU, chat with it through the same OpenAI client as notebook 04. Optional: test whether containers start from the session, with a PBS job script for running Apptainer with `--nv` on a GPU node.
 
-**08 -- Jupyter AI Assistant**: Jupyter AI (version 3) connected to e-INFRA AI -- `%%ai` commands for questions, data from the session, generated code as a new cell, formulas, HTML and JSON answers, follow-up questions, references to earlier cells (`In`, `Out`), explaining and fixing an error (`%ai fix`); optionally a local Ollama model; setup of the chat panel with the Jupyternaut assistant.
+**08 -- Jupyter AI Assistant**: Use Jupyter AI 3 commands in notebook cells to ask questions about session data, generate code, request formulas, HTML or JSON, and refer to earlier cells (`In`, `Out`). Use `%ai fix` to explain an error. The examples use e-INFRA CZ, with an optional local Ollama model.
 
 **06 -- R Kernel Demo**: Basic R usage in Jupyter -- vectors and data frames, base R graphics, correlation and linear regression, the built-in `iris` dataset, checking for installed packages.
 

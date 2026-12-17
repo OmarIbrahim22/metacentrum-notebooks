@@ -18,7 +18,7 @@
 #
 # ## Goal
 #
-# Turn on an AI assistant inside JupyterLab and connect it to the e-INFRA CZ AI service. Jupyter AI gives you two ways to use it: `%%ai` commands that you write into notebook cells, and a chat panel in the JupyterLab sidebar. This notebook runs the `%%ai` commands and walks you through the chat panel.
+# Use Jupyter AI's `%%ai` commands to send questions to the e-INFRA CZ AI service directly from notebook cells.
 #
 # Notebook 04 calls a language model from your own Python code, and notebook 05 runs a model on your own GPU. Here the model works as an assistant while you write code, analyse data and debug.
 #
@@ -34,7 +34,6 @@
 # - How to generate code into a new cell, and how to get answers as formulas, tables or JSON
 # - How follow-up questions work, and how to refer to earlier cells and their results
 # - How to get an explanation and a fix for an error
-# - How to set up the chat panel with the Jupyternaut assistant
 
 # %% [markdown]
 # ## Prerequisites
@@ -72,9 +71,9 @@
 # pip install -e ".[jupyterai]"
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell). This installs both parts of Jupyter AI: the `%%ai` commands and the chat panel with Jupyternaut. The chat panel is a JupyterLab extension, so it appears only after you restart JupyterLab; the `%%ai` commands work right away. On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
+# Run this command in a terminal from the repository root, in the Python environment used by your notebook kernel.
 #
-# On the e-INFRA CZ JupyterHub, the *DataScience* image with the *AI* badge already has Jupyter AI installed.
+# On MetaCentrum OnDemand with the standard image, follow the README setup for each job. Replace `.[all]` with `.[all,jupyterai]` in the installation command and select the "Python 3.11 (mcnb)" kernel.
 
 # %% [markdown]
 # ## Setup
@@ -392,78 +391,9 @@ print("In one sentence, what is Python " + platform.python_version() + " on " + 
 #     print("Skipped: set USE_OLLAMA = True to use a local Ollama model")
 
 # %% [markdown]
-# ## The Chat Panel with Jupyternaut
-#
-# The `%%ai` commands live in one notebook. The **chat panel** is a sidebar in JupyterLab where you talk to an assistant across all your files: each chat is saved as a `.chat` file, and you can have several. **Jupyternaut** is the assistant built into Jupyter AI that answers there, with a model you choose. Here it uses the same e-INFRA CZ model.
-#
-# | | `%%ai` commands | Chat panel |
-# |---|---|---|
-# | Where | in a notebook cell | sidebar of JupyterLab |
-# | Runs in | the notebook's kernel | the Jupyter server |
-# | Sees | what you put in the prompt | files and cells you attach; with permission, any notebook |
-# | Setup | the cells above | once, in the settings (below) |
-#
-# These steps happen in the JupyterLab window, not in code cells.
-
-# %% [markdown]
-# ### 1. Open the Chat
-#
-# After installing with `pip install -e ".[jupyterai]"`, restart JupyterLab (on MetaCentrum OnDemand: end the session and start a new one). On the e-INFRA CZ JupyterHub *AI* image, it is already there.
-#
-# Click the chat icon in the left sidebar and create a new chat.
-#
-# ![The chat icon in the JupyterLab sidebar](img/08_chat_open.png)
-
-# %% [markdown]
-# ### 2. Connect Jupyternaut to e-INFRA CZ
-#
-# The chat does not see the key from the Setup cell: that copy lives only in the notebook's kernel, and the chat runs in the Jupyter server. The chat gets the key and the model from its own settings page.
-#
-# Open **Jupyternaut settings**: click the settings button next to Jupyternaut in the chat, or open the Command Palette (`Ctrl+Shift+C`) and type `Jupyternaut settings`.
-#
-# **Your key**, under *Secrets and API keys* (click **Add secret** if the empty row is not there):
-#
-# 1. Secret name: `OPENAI_API_KEY`
-# 2. Secret value: your e-INFRA CZ key (the `EINFRA_AI_TOKEN` from your `env` file)
-# 3. Click the green check mark on the right
-#
-# **The model**, under *Custom models*:
-#
-# 1. Click **Add A Custom Model**
-# 2. Model name: `e-INFRA CZ` (any name; it appears in the chat's model list)
-# 3. Model ID (LiteLLM): `openai/mini` (or `openai/` followed by the model from `EINFRA_AI_MODEL`)
-# 4. Click **Add parameter**: Parameter `api_base`, Value `https://llm.ai.e-infra.cz/v1`
-# 5. Click **Save Custom Models**
-#
-# Back in the chat, choose **e-INFRA CZ** in the model list; your own models are at the top.
-#
-# Jupyter AI saves the key as plain text in a file named `.env` in the top folder of the file browser (hidden there, because the name starts with a dot). To remove the key, delete the secret on the same settings page.
-#
-# ![Jupyternaut settings with the e-INFRA CZ endpoint](img/08_chat_settings.png)
-
-# %% [markdown]
-# ### 3. Ask About Your Notebook
-#
-# - Type a question and send it; Jupyternaut answers in the chat.
-# - To ask about your own code, attach it: drag a cell into the chat, use the paperclip button, or write `@file:` followed by a file name.
-# - Code in an answer has buttons to copy it, insert it as a new cell above or below, or replace the selected cell.
-#
-# ![An answer with code and the insert buttons](img/08_chat_answer.png)
-
-# %% [markdown]
-# ### 4. Let It Work in Your Notebooks
-#
-# Jupyternaut can also act: read and edit notebooks, run cells and run shell commands. It asks for your permission before each action. Read what it wants to do before you allow it: it works with your files and your account.
-
-# %% [markdown]
-# ### 5. Other Assistants
-#
-# The chat panel can also host other AI agents, such as Claude Code or Codex, and extra tools through MCP servers. Each needs its own installation and usually its own paid account, so this notebook does not set them up. See the [Jupyter AI user guide](https://jupyter-ai.readthedocs.io/en/v3/users/index.html).
-
-# %% [markdown]
 # ## Cleanup
 #
-# Nothing was created on the server. The cell below clears the conversation history and removes the key from this kernel's memory. The chat panel keeps its chats as `.chat` files; delete a file to delete that chat. The key for the chat stays in the `.env` file until you delete the secret in Jupyternaut settings.
+# This cell clears the `%%ai` conversation history and removes `OPENAI_API_KEY` from the kernel environment. It leaves `EINFRA_AI_TOKEN` and your credential file unchanged.
 
 # %%
 print_section("Cleanup")
@@ -508,9 +438,6 @@ print("\nRun the Setup cell again to continue using %%ai.")
 #
 # **No new cell appears with `-f code`**
 # - Only JupyterLab inserts the cell; in other editors copy the code from the answer instead
-#
-# **The chat icon is missing**
-# - Restart JupyterLab after installing; installing from inside a notebook cell does not add the chat panel
 
 # %% [markdown]
 # ## Next Steps
@@ -521,7 +448,7 @@ print("\nRun the Setup cell again to continue using %%ai.")
 # |---|---|---|
 # | 04 | your own Python code, through the API | you build the model into your analysis or program |
 # | 05 | your code, with the model on your own GPU | data must not leave the machine, or you need a model of your own |
-# | 08 | an assistant inside JupyterLab | you want help while writing code, analysing data or debugging |
+# | 08 | Jupyter AI commands in notebook cells | you want help while writing code, analysing data or debugging |
 
 # %% [markdown]
 # ### Best Practices
@@ -543,4 +470,3 @@ print("\nRun the Setup cell again to continue using %%ai.")
 # - [Jupyter AI documentation](https://jupyter-ai.readthedocs.io/en/v3/)
 # - [Jupyter AI magic commands](https://jupyter-ai.readthedocs.io/en/v3/users/magic_commands/index.html)
 # - [CERIT-SC AI API](https://docs.cerit.io/en/docs/ai-as-a-service/ai-api)
-# - [AI assistants on the e-INFRA CZ JupyterHub](https://docs.cerit-sc.cz/en/docs/web-apps/jupyterhub/ai-assistants)

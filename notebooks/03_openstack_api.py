@@ -375,7 +375,9 @@ except Exception as e:
 #
 # Everything above only reads. This step shows the full life of a virtual machine: create a small VM, wait until it is `ACTIVE`, delete it again. It uses your project's quota while it runs (about 1-2 minutes), so it is off by default.
 #
-# To run it, set `RUN_VM_DEMO = True`. The image, flavor and network names are those of Brno G2 (see the lists in steps 2, 3 and 6); on another site, change them. The VM gets no public IP and no SSH key, as it is deleted right away. The `finally` block deletes it even if creating it fails or you interrupt the cell.
+# To run it, set `RUN_VM_DEMO = True`. The image, flavor and network names are those of Brno G2 (see steps 2, 3 and 6). The VM gets no public IP or SSH key.
+#
+# Several VMs can have the same name. Save the ID returned by OpenStack before waiting for `ACTIVE` so that `finally` can remove this VM even if the wait is interrupted.
 
 # %%
 print_section("Optional: VM Lifecycle")
@@ -387,53 +389,61 @@ VM_IMAGE = "ubuntu-noble-x86_64"
 VM_FLAVOR = "e1.1core-2ram"  # smallest flavor: 1 VCPU, 2 GB RAM
 VM_NETWORK = "internal-ipv4-general-private"
 
+
+def delete_demo_vm(vm_id):
+    print(f"Deleting VM {vm_id} ...")
+    if conn.delete_server(vm_id, wait=True):
+        print("✓ VM deleted")
+    else:
+        print(f"VM {vm_id} not found")
+
+
 if not RUN_VM_DEMO:
     print("Skipped: RUN_VM_DEMO = False (the notebook stays read-only)")
+elif globals().get("demo_vm_id"):
+    print(f"Run Cleanup for VM {demo_vm_id} before starting another demo.")
 else:
+    demo_vm_id = None
     try:
-        print(f"Creating VM '{VM_NAME}' ({VM_FLAVOR}, {VM_IMAGE}) and waiting for ACTIVE ...")
+        print(f"Creating VM '{VM_NAME}' ({VM_FLAVOR}, {VM_IMAGE}) ...")
         server = conn.create_server(
             VM_NAME,
             image=VM_IMAGE,
             flavor=VM_FLAVOR,
             network=VM_NETWORK,
             auto_ip=False,  # no public (floating) IP
-            wait=True,
-            timeout=600,
+            wait=False,
         )
-        print(f"✓ VM is {server.status} (ID: {server.id})")
+        demo_vm_id = server.id
+        print(f"Waiting for VM {demo_vm_id} to become ACTIVE ...")
+        server = conn.wait_for_server(server, auto_ip=False, timeout=600)
+        print(f"✓ VM is {server.status} (ID: {demo_vm_id})")
     except OpenStackCloudException as e:
-        print(fmt_error(e, label="create VM"))
+        print(fmt_error(e, label="create or start VM"))
     finally:
-        # Runs even after an error or an interrupt, so no VM is left running
-        print(f"Deleting VM '{VM_NAME}' ...")
-        if conn.delete_server(VM_NAME, wait=True):
-            print("✓ VM deleted")
+        if demo_vm_id:
+            delete_demo_vm(demo_vm_id)
+            demo_vm_id = None
         else:
-            print("✓ No VM to delete")
+            print("No VM ID received. Check the OpenStack dashboard before retrying.")
 
 # %% [markdown]
 # ## Cleanup
 #
-# With `RUN_VM_DEMO = False` (the default) this notebook only reads, so there is nothing to clean up. If you ran the VM demo, this cell checks that its VM is gone and deletes it if it is still there.
+# The default run is read-only. If deletion was interrupted, run this cell to retry using the saved VM ID.
 #
-# **Important**: If you create resources (servers, volumes, etc.) yourself, always clean them up to avoid charges or quota exhaustion. Remember to:
-#
-# 1. Delete all servers/instances
-# 2. Delete volumes
-# 3. Release floating IPs
-# 4. Delete security groups (if custom ones were created)
+# If the kernel stopped or the creation request timed out before returning an ID, check **Project → Compute → Instances** in the OpenStack dashboard. Verify which VM you created before deleting anything.
 
 # %%
 print_section("Cleanup")
 
-if globals().get("RUN_VM_DEMO"):  # only if the VM demo ran
-    if conn.delete_server(VM_NAME, wait=True):
-        print(f"✓ Leftover VM '{VM_NAME}' deleted")
-    else:
-        print(f"✓ No VM '{VM_NAME}' left")
+if not globals().get("RUN_VM_DEMO"):
+    print("Read-only mode: no deletion requested.")
+elif globals().get("demo_vm_id"):
+    delete_demo_vm(demo_vm_id)
+    demo_vm_id = None
 else:
-    print("✓ No cleanup needed - this notebook only performed read operations")
+    print("No pending VM ID to clean up.")
 
 # %% [markdown]
 # ## Troubleshooting
