@@ -58,18 +58,25 @@ For the [standard image](https://omaribrahim22.github.io/metacentrum-notebooks-s
    ```
    For 08, replace `.[all]` with `.[all,jupyterai]`. Repeat step 2 for each new job. Keep the clone and `env` in a persistent work directory.
 3. Reload the JupyterLab browser tab, open **`00_environment_check.ipynb`** and run all cells -- it verifies your environment. The notebooks open in the "Python 3.11 (mcnb)" kernel; if JupyterLab asks for a kernel, choose that one.
-4. For 06 or 07, check the launcher for the R or MATLAB kernel. The Python environment does not provide either runtime.
+4. For 05, set `INSTALL_OLLAMA = True` in the notebook if Ollama is missing. On Linux x86-64 this installs it into the job's scratch directory, so repeat it in each new job.
+5. For 06 or 07, check the launcher for the R or MATLAB kernel. The Python environment does not provide either runtime. If the kernel is missing, use the [custom image](#custom-ondemand-image).
 
 #### Custom OnDemand image
 
-If you already have the project's `.sif` file, enter its absolute path on shared storage under **Custom image** in the Jupyter form. To build a copy on Linux x86-64 with Docker and Apptainer, run these commands from the repository root and copy `mcnb.sif` to your MetaCentrum storage:
+A ready image with Python, R, the MATLAB kernel and Ollama is on MetaCentrum storage. In the Jupyter form, set **Jupyter Image** to **custom image** and enter this path in the field **Full path of custom singularity image with Jupyter notebook**:
+
+```text
+/storage/brno2/home/omar-ibrahim/mcnb.sif
+```
+
+In the job, follow step 1 above and skip the Python installation. Choose **Python 3** for 00–05 and 08, **R** for 06, or **MATLAB Kernel** for 07. The image includes Ollama. MATLAB requires access to the licensed host installation at `/software/matlab-25.3`. If MATLAB startup times out and its toolbox cache is missing, shut down the kernel and run `/software/matlab-25.3/bin/matlab -nosplash -nodesktop -batch "rehash toolboxcache"` in the job terminal before retrying.
+
+To build your own copy instead, use Linux x86-64 with Docker and Apptainer. Run these commands from the repository root, copy `mcnb.sif` to your MetaCentrum storage and enter its absolute path in the form:
 
 ```bash
 docker build -t mcnb:local .
 apptainer build mcnb.sif docker-daemon://mcnb:local
 ```
-
-In the job, follow step 1 above and skip the Python installation. Choose **Python 3** for 00–05 and 08, **R** for 06, or **MATLAB Kernel** for 07. The image includes Ollama. MATLAB requires access to the licensed host installation at `/software/matlab-25.3`. If MATLAB startup times out and its toolbox cache is missing, shut down the kernel and run `/software/matlab-25.3/bin/matlab -nosplash -nodesktop -batch "rehash toolboxcache"` in the job terminal before retrying.
 
 ### On the two e-INFRA CZ hubs
 

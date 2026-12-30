@@ -43,17 +43,17 @@
 #
 # You need:
 # - MATLAB installed with valid license
-# - MATLAB kernel for Jupyter (matlab_kernel or jupyter-matlab-proxy)
+# - MATLAB kernel for Jupyter (`jupyter-matlab-proxy` from MathWorks)
 # - Sufficient MATLAB license tokens available
 
 # %% [markdown]
 # ### Where to Get MATLAB Access
 #
-# **On MetaCentrum/e-INFRA CZ**:
-# - MATLAB may be available via module system
-# - Check: `module avail matlab`
-# - Load: `module load matlab`
-# - Access through OnDemand interface: https://ondemand.metacentrum.cz/
+# **On the platforms**, choose an environment that already has the MATLAB kernel:
+# - https://ondemand.metacentrum.cz: the [custom image](https://github.com/OmarIbrahim22/metacentrum-notebooks#custom-ondemand-image) of this repository, which uses MetaCentrum's licensed MATLAB
+# - https://hub.cloud.e-infra.cz: a **MATLAB** image
+#
+# Opening the MATLAB application in OnDemand or loading the MATLAB module does not add a kernel to Jupyter. The [README](https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use) and the [setup guides](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup.html) describe each setup step by step.
 #
 # **University/Institutional Access**:
 # - Many universities provide MATLAB licenses
@@ -63,20 +63,16 @@
 # **Local Installation**:
 # - Requires MathWorks license (commercial or academic)
 # - Install MATLAB first: https://www.mathworks.com/
-# - Then install kernel: `pip install matlab_kernel`
+# - Then install the kernel as shown below
 
 # %% [markdown]
 # ### MATLAB Kernel Installation
 #
-# **Option 1: matlab_kernel (Python-based)**
-# ```bash
-# pip install matlab_kernel
-# python -m matlab_kernel install --user
-# ```
+# You need this only on your own computer. Install MATLAB first and, on Linux, Xvfb. With `matlab` on `PATH`, run from the repo root:
 #
-# **Option 2: jupyter-matlab-proxy (MathWorks official)**
 # ```bash
-# pip install jupyter-matlab-proxy
+# python -m pip install -e ".[matlab]"   # jupyter-matlab-proxy from MathWorks
+# install-matlab-kernelspec
 # ```
 
 # %% [markdown]
@@ -87,9 +83,8 @@
 # 2. Or create new notebook and select MATLAB kernel
 #
 # **On MetaCentrum OnDemand**:
-# 1. Launch Jupyter from OnDemand interface
-# 2. Load MATLAB module first if required
-# 3. Select MATLAB kernel when creating notebook
+# 1. Start Jupyter with the custom image
+# 2. Open this notebook and select "MATLAB Kernel"
 
 # %% [markdown]
 # ### Required Environment Variables
@@ -533,15 +528,16 @@ disp('Note: Workspace variables are preserved unless explicitly cleared')
 # ### Kernel Issues
 #
 # **MATLAB kernel not available**
+# - On OnDemand: the session does not use the custom image (see Where to Get MATLAB Access)
 # - MATLAB not installed or not in PATH
-# - MATLAB kernel not installed: `pip install matlab_kernel`
-# - Kernel not registered: `python -m matlab_kernel install --user`
+# - MATLAB kernel not installed: `python -m pip install -e ".[matlab]"`
+# - Kernel not registered: `install-matlab-kernelspec`
 # - Check: `jupyter kernelspec list`
 #
 # **"MATLAB executable not found" error**
 # - MATLAB not in system PATH
 # - On Linux: Add MATLAB to PATH or create symlink
-# - On MetaCentrum: Load MATLAB module first: `module load matlab`
+# - On OnDemand: use the custom image, which expects MATLAB in `/software/matlab-25.3`
 #
 # **Kernel crashes or won't start**
 # - License issues (see below)
@@ -573,8 +569,8 @@ disp('Note: Workspace variables are preserved unless explicitly cleared')
 # ### Platform-Specific Issues
 #
 # **MetaCentrum/OnDemand**
-# - Use OnDemand interface for easiest MATLAB access
-# - Pre-configured with license and kernel
+# - The custom image has the kernel; MATLAB and its license come from MetaCentrum
+# - The MATLAB application in OnDemand is a separate program without a Jupyter kernel
 # - If using PBS: Request sufficient walltime for license
 # - Load MATLAB module in PBS script before starting Jupyter
 #
@@ -585,7 +581,7 @@ disp('Note: Workspace variables are preserved unless explicitly cleared')
 #
 # **Local installation**
 # - Ensure MATLAB is properly licensed
-# - matlab_kernel needs to find MATLAB executable
+# - The kernel needs to find the MATLAB executable
 # - On Windows: Usually works automatically
 # - On Linux/Mac: May need PATH configuration
 
@@ -765,7 +761,6 @@ disp('Note: Workspace variables are preserved unless explicitly cleared')
 # ### Documentation
 #
 # - [MATLAB Documentation](https://www.mathworks.com/help/matlab/)
-# - [matlab_kernel](https://github.com/Calysto/matlab_kernel)
 # - [Jupyter MATLAB Proxy](https://github.com/mathworks/jupyter-matlab-proxy)
 # - [MATLAB on MetaCentrum](https://docs.metacentrum.cz/en/docs/software/sw-list/matlab)
 # - [MATLAB Training](https://www.mathworks.com/services/training.html)

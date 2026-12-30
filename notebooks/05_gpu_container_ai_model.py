@@ -18,7 +18,7 @@
 #
 # ## Goal
 #
-# Use the GPU of your session directly from Python, then run a language model on that GPU and chat with it through the same OpenAI-compatible API as in notebook 04. On MetaCentrum OnDemand, the GPU requested for the Jupyter session is available inside the notebook, so no container is needed. Containers are covered as an optional last step, with a PBS job script for running them on a GPU node.
+# Use the GPU of your session directly from Python, then run a language model on that GPU and chat with it through the same OpenAI-compatible API as in notebook 04. On MetaCentrum OnDemand, request a GPU and start Jupyter from the [custom image](https://github.com/OmarIbrahim22/metacentrum-notebooks#custom-ondemand-image) of this repository: the notebook and the model server then run in the same container and use that GPU. With the standard image, set `INSTALL_OLLAMA = True` before step 3 instead. An optional last step checks whether the session can start another container and gives a PBS job script for running one on a GPU node.
 #
 # **Runtime**: ~5 minutes on the first run (model download), ~1 minute afterwards
 #
@@ -29,7 +29,7 @@
 #
 # - How to check that your session has a GPU
 # - How to run a computation on the GPU with PyTorch and compare it with the CPU
-# - How to run a language model on your own GPU with Ollama, without root or containers
+# - How to run a language model on your own GPU with Ollama, inside the custom image or installed by the notebook (no root needed)
 # - How to talk to that model with the OpenAI client from notebook 04
 # - When containers work from OnDemand, and how to run them from a PBS job instead
 
@@ -87,7 +87,7 @@
 # ```
 #
 # Run once from the repo root, from a terminal (not from inside a notebook cell),
-# then restart the kernel. On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)". Both are optional: steps that need a missing package are
+# then restart the kernel. On MetaCentrum OnDemand with the standard image, plain `pip install` does not work: follow the README setup (How to Use, On MetaCentrum OnDemand) for each job and use the kernel "Python 3.11 (mcnb)". Both are optional: steps that need a missing package are
 # skipped with this hint.
 
 # %% [markdown]
@@ -351,8 +351,8 @@ else:
 # ### 3. Start a Local LLM Server (Ollama)
 #
 # [Ollama](https://ollama.com) runs language models on the GPU and serves them
-# over an OpenAI-compatible HTTP API. It is a single user-space program: no
-# root, no container. The notebook starts its own server on a free port
+# over an OpenAI-compatible HTTP API. It is a single user-space program that
+# needs no root and no container of its own. The notebook starts its own server on a free port
 # (another user on the same node may already use Ollama's default port) and
 # stops it in Cleanup.
 
@@ -636,8 +636,8 @@ else:
                 print(f"  {line}")
             if "setuid" in output:
                 print("\nThis runtime needs setuid, which does not work inside the OnDemand")
-                print("container. This is expected here: steps 1-5 use the GPU without a")
-                print("container, and the PBS job script above runs containers on a GPU node.")
+                print("container. This is expected here: steps 1-5 need no second container,")
+                print("and the PBS job script above runs containers on a GPU node.")
     except subprocess.TimeoutExpired:
         print("✗ The container did not finish within 2 minutes (image pull too slow?)")
     except Exception as e:

@@ -48,7 +48,7 @@
 # pip install -e .
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand with the standard image, plain `pip install` does not work: follow the README setup (How to Use, On MetaCentrum OnDemand) for each job and use the kernel "Python 3.11 (mcnb)".
 
 # %% [markdown]
 # ## Setup
@@ -108,7 +108,7 @@ print("✓ mcnb imported")
 # %% [markdown]
 # ## Credential Setup
 #
-# The service notebooks (01–04) read their credentials from an env file. This
+# Notebooks 01–04 and 08 read their credentials from an env file. This
 # section only shows how to create one; running it changes nothing.
 #
 # **Recommended: write the env file by hand.**
@@ -200,9 +200,9 @@ except Exception as e:
 # %% [markdown]
 # ### 4. Filesystem Check
 #
-# On MetaCentrum the home directory has a quota, so large files belong in the
-# session's scratch directory (`$SCRATCHDIR`) or in `/tmp`. Every OnDemand
-# session gets its own scratch directory, which is deleted when the session ends.
+# On MetaCentrum the home directory and `/tmp` have quotas, so large files belong
+# in the session's scratch directory (`$SCRATCHDIR`). Every OnDemand session
+# gets its own scratch directory, which is deleted when the session ends.
 # The size shown is what you asked for when you started the session.
 
 # %%
@@ -225,7 +225,7 @@ except (PermissionError, OSError) as e:
     print(fmt_error(e, label="disk usage"))
 print()
 
-# Scratch and /tmp: where large temporary files should go on MetaCentrum
+# Scratch: where large temporary files should go on MetaCentrum (/tmp has a quota)
 scratch = os.environ.get("SCRATCHDIR")
 if scratch:
     print(f"SCRATCHDIR: {scratch}")

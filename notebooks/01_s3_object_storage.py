@@ -57,7 +57,7 @@
 # %% [markdown]
 # ### Required Environment Variables
 #
-# Add these to your `.env` file:
+# Add these to your `env` file:
 #
 # ```bash
 # S3_ENDPOINT=https://s3.cl4.du.cesnet.cz   # use the endpoint shown in Gatekeeper
@@ -75,7 +75,7 @@
 # pip install -e ".[s3]"
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand with the standard image, plain `pip install` does not work: follow the README setup (How to Use, On MetaCentrum OnDemand) for each job and use the kernel "Python 3.11 (mcnb)".
 
 # %% [markdown]
 # ## Setup
@@ -515,7 +515,7 @@ if TEMP_BUCKET:
 #
 # **SignatureDoesNotMatch / InvalidAccessKeyId**
 # - Wrong access key or secret key
-# - Check your credentials in `.env` file
+# - Check your credentials in the `env` file
 # - Verify endpoint URL is correct
 #
 # **NoSuchBucket**

@@ -49,9 +49,12 @@
 # %% [markdown]
 # ### Where to Get R Kernel
 #
-# **On MetaCentrum/e-INFRA**: Often pre-installed
-# - Check available kernels in Jupyter interface
-# - Or load module: `module load R`
+# **On the platforms**, choose an environment that already has the R kernel:
+# - https://jupyter.e-infra.cz: **Default environment**
+# - https://ondemand.metacentrum.cz: the custom image of this repository. In the standard image, check whether the launcher offers **R**
+# - https://hub.cloud.e-infra.cz: **Python and R kernels**
+#
+# Loading R with `module load` does not add a kernel to Jupyter. The [README](https://github.com/OmarIbrahim22/metacentrum-notebooks#how-to-use) and the [setup guides](https://omaribrahim22.github.io/metacentrum-notebooks-site/setup.html) describe each setup step by step.
 #
 # **Local installation**:
 # ```bash
@@ -375,8 +378,8 @@ cat("Package Installation Demo\n")
 cat(strrep("=", 61), "\n\n")
 
 tryCatch({
-  cat("This cell demonstrates how to install packages in user space.\n")
-  cat("We'll check for a package but not actually install (to save time).\n\n")
+  cat("This cell shows how to install a package into your own library.\n")
+  cat("It checks for a package and prints the commands without running them (to save time).\n\n")
 
   # Example package to check
   example_package <- "jsonlite"
@@ -393,13 +396,16 @@ tryCatch({
       error = function(e) cat("  (could not retrieve version)\n")
     )
   } else {
-    cat(sprintf("✗ Package '%s' is not installed\n\n", example_package))
-    cat("To install it in user space, uncomment and run:\n")
-    cat(sprintf("  install.packages('%s', lib=.libPaths()[1])\n", example_package))
+    cat(sprintf("✗ Package '%s' is not installed\n", example_package))
   }
 
-  cat("\nUser library path:\n")
-  cat(" ", .libPaths()[1], "\n")
+  # Your own library is a folder in your home. The system library is often read-only.
+  user_library <- path.expand(Sys.getenv("R_LIBS_USER", unset = "~/R/library"))
+
+  cat("\nTo install a package into your own library, copy these lines into a new cell:\n")
+  cat(sprintf("  dir.create('%s', recursive = TRUE, showWarnings = FALSE)\n", user_library))
+  cat(sprintf("  .libPaths('%s')\n", user_library))
+  cat(sprintf("  install.packages('%s', repos = 'https://cloud.r-project.org')\n", example_package))
 
   cat("\nNote: On shared systems like MetaCentrum, always install to user library!\n")
 }, error = function(e) {
@@ -437,7 +443,7 @@ tryCatch({
 #
 # **Cannot install packages (permission denied)**
 # - Don't have write access to system library
-# - Always install to user library: `install.packages('pkg', lib=.libPaths()[1])`
+# - Install into your own library with the commands from step 9
 # - Check `.libPaths()` to verify user library exists
 #
 # **Package installation hangs**

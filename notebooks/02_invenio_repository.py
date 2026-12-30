@@ -61,7 +61,7 @@
 # %% [markdown]
 # ### Required Environment Variables
 #
-# Add these to your `.env` file:
+# Add these to your `env` file:
 #
 # ```bash
 # NRP_BASE=https://datarepo.eosc.cz
@@ -76,7 +76,7 @@
 # pip install -e ".[invenio]"
 # ```
 #
-# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand, plain `pip install` does not work: use the one-time setup from the README (How to Use, On MetaCentrum OnDemand) and the kernel "Python 3.11 (mcnb)".
+# Run once from the repo root, from a terminal (not from inside a notebook cell). On MetaCentrum OnDemand with the standard image, plain `pip install` does not work: follow the README setup (How to Use, On MetaCentrum OnDemand) for each job and use the kernel "Python 3.11 (mcnb)".
 
 # %% [markdown]
 # ## Setup
@@ -184,9 +184,11 @@ print("✓ API client configured successfully")
 # %% [markdown]
 # ## Minimal Working Demo
 #
-# **If a step fails**: the notebook stops at that cell. Jump to the
-# **Cleanup** section and run its cell so the draft record is not left
-# in your repository.
+# **If a step fails**: a problem with the token or the connection in steps 1
+# and 2 stops the notebook at that cell. From step 3 on, the notebook prints
+# the error and goes on. Once step 2 has created the draft, always run the
+# **Cleanup** cell, also after an error, so the draft record is not left in
+# the repository.
 #
 # ### 1. Validate API Access
 
@@ -242,6 +244,8 @@ except requests.exceptions.RequestException as e:
 
 # %% [markdown]
 # ### 2. Create a Draft Record
+#
+# **Note**: The Data Catch-all Repository is a production system, and its provider [advises against using it for testing](https://docs.nrp.eosc.cz/en/docs/end_users/catch-all-data-repository/catch-all-repository-introduction). Create one draft to learn the workflow and delete it in Cleanup. For repeated practice, set `NRP_BASE` and `NRP_MODEL` to an InvenioRDM test instance.
 
 # %%
 print_section("Creating Draft Record")
